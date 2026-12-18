@@ -1,0 +1,1 @@
+Taruh di sini: kamus_alay.csv, kata_valid.txt, stopwords.txt

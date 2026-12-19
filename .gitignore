@@ -1,3 +1,7 @@
 venv/
 __pycache__/
 .env
+.ipynb_checkpoints/
+*.zip
+fallback_test_result.csv
+kalimat_salah_tebak.csv

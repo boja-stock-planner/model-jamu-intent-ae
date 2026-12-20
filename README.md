@@ -328,7 +328,7 @@ Alamat belum ada karena layanan belum dideploy, dan alamatnya baru diketahui set
 1. Deploy repo ini dengan start command di atas dan isi secrets di hosting.
 2. Hosting memberi alamat, misalnya `https://<nama-layanan>.hf.space`.
 3. Isi alamat itu di tabel di bawah, ganti `<alamat>`, lalu commit.
-4. Beri alamat yang sama ke FS untuk `ML_BASE_URL` di Express.
+4. Beri alamat yang sama ke FS untuk dipakai Express memanggil layanan ini (bersama `ML_INTERNAL_KEY`).
 
 | Layanan | Alamat | Status |
 |---|---|---|

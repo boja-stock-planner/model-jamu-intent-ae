@@ -1,6 +1,6 @@
 # Pertanyaan AE untuk tim lain
 
-Dibuat 20 Des 2026. Semua kontrak di bawah adalah **usul AE**; kode dan tesnya sudah jadi (484 tes lolos), tetapi bentuknya baru berlaku kalau tim lain setuju. Bentuk lengkap ada di `docs/rencana-teknis.md` A.14 dan contoh yang bisa dicoba ada di Swagger (`/docs`, mode development).
+Dibuat 20 Des 2026. Semua kontrak di bawah adalah **usul AE**; kode dan tesnya sudah jadi (744 tes lolos), tetapi bentuknya baru berlaku kalau tim lain setuju. Bentuk lengkap ada di `docs/rencana-teknis.md` A.14 dan contoh yang bisa dicoba ada di Swagger (`/docs`, mode development).
 
 Cara pakai: kirim bagian untuk masing-masing tim, minta jawaban per nomor. Bila tidak dijawab, **usul bawaan** yang dipakai.
 

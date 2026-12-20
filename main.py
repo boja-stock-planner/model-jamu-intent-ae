@@ -30,11 +30,29 @@ if app_env not in VALID_APP_ENVS:
 MAX_BODY_BYTES = 2 * 1024 * 1024  # a chat is at most 500 characters, so 2 MB is already generous
 MODEL_INTENT_NAME = "svm-calibrated-v1"  # SVM + CalibratedClassifierCV, shown by /health
 
+API_DESCRIPTION = """Layanan AI Boja Factory. **Hanya dipanggil oleh Express** (server ke server) dengan header
+`X-Internal-Key`. Tidak ada endpoint yang membaca database: Express yang mengambil data dan mengirimnya.
+
+Aturan yang dijaga kode:
+- Angka dalam jawaban AI harus ada di data yang dikirim Express. Angka asing → jawaban diganti template.
+- Resep tidak pernah dikirim ke atau diolah oleh LLM.
+- Teks chat tidak masuk log dan tidak pernah di URL.
+
+Status jawaban: `ok` (LLM merangkai, angka lolos cek), `template` (dirangkai dari data tanpa LLM), `ditolak` (di luar konteks).
+Kontrak lengkap: `docs/rencana-teknis.md` A.10 dan A.14."""
+
+API_TAGS = [
+  {"name": "sistem", "description": "Pemeriksaan layanan"},
+  {"name": "intent", "description": "Menggolongkan pertanyaan dan mengambil entitas dari teks"},
+  {"name": "jawaban AI", "description": "Kalimat dari LLM yang angkanya dicek kode, dengan template cadangan"},
+]
+
 if app_env == "production":
   # No Swagger and no openapi.json on the public internet
-  app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+  app = FastAPI(title="Boja AE", version="0.1.0", description=API_DESCRIPTION, openapi_tags=API_TAGS,
+                docs_url=None, redoc_url=None, openapi_url=None)
 else:
-  app = FastAPI()
+  app = FastAPI(title="Boja AE", version="0.1.0", description=API_DESCRIPTION, openapi_tags=API_TAGS)
 app.add_middleware(BodyLimitMiddleware, max_bytes=MAX_BODY_BYTES)
 
 if not os.getenv("INTERNAL_API_KEY"):
@@ -64,7 +82,7 @@ else:
 intent_predictor = IntentPredictor(llm_classifier=llm_classifier)
 
 class ClassifyRequest(BaseModel):
-  model_config = ConfigDict(str_strip_whitespace=True)
+  model_config = ConfigDict(str_strip_whitespace=True, json_schema_extra={"examples": [{"text": "stok jahe merah berapa"}]})
   text: str = Field(min_length=1, max_length=500, description="Teks untuk mengklasifikasikan intent")
 
 def check_token(x_internal_key: str | None = Header(default=None)):
@@ -80,13 +98,49 @@ def check_token(x_internal_key: str | None = Header(default=None)):
   if not is_valid:
     raise HTTPException(status_code=401, detail="Unauthorized")
 
-@app.get("/health")
+AUTH_RESPONSES = {
+  401: {"description": "Header X-Internal-Key hilang atau salah",
+        "content": {"application/json": {"example": {"detail": "Unauthorized"}}}},
+  413: {"description": "Body lebih dari 2 MB",
+        "content": {"application/json": {"example": {"error": {"code": "PAYLOAD_TOO_LARGE"}}}}},
+  422: {"description": "Input tidak sesuai kontrak (field kurang, angka negatif, teks terlalu panjang, field asing, dan sebagainya)"},
+}
+
+
+def with_errors(*extra):
+  """AUTH_RESPONSES plus endpoint specific error docs (dicts of {status: doc})."""
+  merged = dict(AUTH_RESPONSES)
+  for item in extra:
+    merged.update(item)
+  return merged
+
+
+@app.get("/health", tags=["sistem"], summary="Cek layanan hidup",
+         description="Tanpa header kunci. Express memanggilnya saat start dan tiap 10 menit (sekaligus membangunkan layanan di Render). `modelForecast` null sampai model perkiraan tersedia.")
 def health_check():
   # Shape from rencana-teknis A.14. Express calls this at start and every 10 minutes,
   # which also wakes the service up on Render. modelForecast is null until Tahap F.
   return {"ok": True, "modelIntent": MODEL_INTENT_NAME, "modelForecast": None}
 
-@app.post("/classify", dependencies=[Depends(check_token)])
+class ClassifyResponse(BaseModel):
+  model_config = ConfigDict(json_schema_extra={"examples": [{
+    "intent": "data_produksi", "skor": 0.84, "model": "model", "aksi": "jawab", "pilihan": []}]})
+  intent: str | None = Field(description="Null bila aksi = tanya_balik")
+  skor: float | None = Field(description="Skor model, 0 sampai 1")
+  model: str = Field(description="Siapa yang memutuskan: model, llm, atau ask_user")
+  aksi: Literal["jawab", "tanya_balik"]
+  pilihan: list[str] = Field(description="Pilihan intent untuk ditanyakan balik ke pengguna")
+
+
+@app.post(
+  "/classify",
+  dependencies=[Depends(check_token)],
+  response_model=ClassifyResponse,
+  tags=["intent"],
+  summary="Golongkan pertanyaan ke satu intent",
+  description="Model SVM menjawab bila yakin (skor ≥ 0,70 dan kata asing < 40%); selain itu LLM, lalu bila gagal `aksi = tanya_balik`. Dengan `CLASSIFY_POLICY=document` aturan skor + selisih dipakai tanpa LLM. Teks hanya di body dan tidak masuk log.",
+  responses=with_errors(),
+)
 def classify(request: ClassifyRequest):
   prediction = intent_predictor.predict(request.text)
   return result_builder(prediction)
@@ -157,6 +211,13 @@ class AmbiguItem(BaseModel):
 
 
 class ExtractResponse(BaseModel):
+  model_config = ConfigDict(json_schema_extra={"examples": [{
+    "produk": [{"id": "KA", "nama": "Kunyit Asam"}],
+    "pemesan": [{"id": "P3", "nama": "Pak Joko"}],
+    "periode": [{"mulai": "2026-11-01", "selesai": "2026-11-30", "label": "bulan lalu"}],
+    "jumlah": [{"nilai": 40, "satuan": "bungkus"}],
+    "ambigu": [],
+  }]})
   produk: list[NamedItem]
   pemesan: list[NamedItem]
   periode: list[PeriodItem]
@@ -164,7 +225,15 @@ class ExtractResponse(BaseModel):
   ambigu: list[AmbiguItem]
 
 
-@app.post("/extract", dependencies=[Depends(check_token)], response_model=ExtractResponse)
+@app.post(
+  "/extract",
+  dependencies=[Depends(check_token)],
+  response_model=ExtractResponse,
+  tags=["intent"],
+  summary="Ambil produk, pemesan, periode, dan jumlah dari teks",
+  description="Daftar master dikirim Express di setiap request. Yang ambigu tidak ditebak: masuk `ambigu[]` dengan kandidatnya. Tidak ada pemanggilan LLM.",
+  responses=with_errors(),
+)
 def extract_entities(request: ExtractRequest):
   return extract(request.text, request.today, request.master.model_dump())
 
@@ -221,6 +290,10 @@ class AskRequest(BaseModel):
 
 
 class AskResponse(BaseModel):
+  model_config = ConfigDict(json_schema_extra={"examples": [{
+    "intent": "data_produksi", "skor": 0.93,
+    "jawaban": "Menurut saran produksi, Rempah Pagi perlu dibuat **2.500 sachet** karena stok tinggal 800.",
+    "sumber": ["saran-produksi"], "status": "ok", "model": "glm-4-flash"}]})
   intent: str
   skor: float | None
   jawaban: str
@@ -239,11 +312,14 @@ def get_llm():
   "/ask",
   dependencies=[Depends(check_token)],
   response_model=AskResponse,
-  responses={
+  tags=["jawaban AI"],
+  summary="Jawab pertanyaan admin dari data yang dikirim Express",
+  description="Intent sudah dari `/classify`, tidak diklasifikasi ulang. `luar` → teks tolak tetap, tanpa LLM. `data_resep` → 422 (resep dijawab Express). LLM merangkai kalimat, kode mengecek semua angka; angka asing → coba sekali lagi → template. Kuota habis → 429 (walau template ada, Express yang memutuskan). LLM gagal/lambat → template bila `konteks` berisi data, bila tidak 502/504.",
+  responses=with_errors({
     429: {"description": "Kuota LLM habis", "content": {"application/json": {"example": {"error": {"code": "AI_QUOTA"}}}}},
     502: {"description": "LLM gagal dan tidak ada data untuk template", "content": {"application/json": {"example": {"error": {"code": "AI_ERROR"}}}}},
     504: {"description": "LLM terlalu lama dan tidak ada data untuk template", "content": {"application/json": {"example": {"error": {"code": "AI_TIMEOUT"}}}}},
-  },
+  }),
 )
 def ask(request: AskRequest, llm=Depends(get_llm)):
   if request.intent == "data_resep":
@@ -300,6 +376,10 @@ class ExplainRequest(BaseModel):
 
 
 class ExplainResponse(BaseModel):
+  model_config = ConfigDict(json_schema_extra={"examples": [{
+    "penjelasan": "Perkiraan Rempah Pagi **4.500 sachet**, kisaran 3.000 sampai 6.000, naik 50% dari biasanya, "
+                  "antara lain karena mendekati Lebaran (+12%).",
+    "sumber": ["perkiraan"], "status": "ok"}]})
   penjelasan: str
   sumber: list[str]
   status: Literal["ok", "template"]
@@ -309,7 +389,10 @@ class ExplainResponse(BaseModel):
   "/explain",
   dependencies=[Depends(check_token)],
   response_model=ExplainResponse,
-  responses={429: {"description": "Kuota LLM habis", "content": {"application/json": {"example": {"error": {"code": "AI_QUOTA"}}}}}},
+  tags=["jawaban AI"],
+  summary="Jelaskan kenapa angka perkiraan segitu",
+  description="Input satu hasil perkiraan. Angka di penjelasan dicek terhadap input. LLM gagal atau lambat tetap 200 dengan `status: template`; hanya kuota habis yang jadi 429.",
+  responses=with_errors({429: {"description": "Kuota LLM habis", "content": {"application/json": {"example": {"error": {"code": "AI_QUOTA"}}}}}}),
 )
 def explain(request: ExplainRequest, llm=Depends(get_llm)):
   try:
@@ -337,7 +420,15 @@ class WeeklyRow(BaseModel):
 
 
 class InsightRequest(BaseModel):
-  model_config = ConfigDict(extra="forbid")
+  model_config = ConfigDict(extra="forbid", json_schema_extra={"examples": [{
+    "today": "2026-12-20",
+    "agregat": [
+      {"minggu": "2026-11-16", "produkId": "KA", "nama": "Kunyit Asam", "qty": 100},
+      {"minggu": "2026-11-23", "produkId": "KA", "nama": "Kunyit Asam", "qty": 150},
+      {"minggu": "2026-11-30", "produkId": "KA", "nama": "Kunyit Asam", "qty": 220},
+      {"minggu": "2026-12-07", "produkId": "KA", "nama": "Kunyit Asam", "qty": 300},
+    ],
+  }]})
   agregat: list[WeeklyRow] = Field(max_length=MAX_AGGREGATE_ROWS)
   today: date
 
@@ -361,6 +452,12 @@ class InsightItem(BaseModel):
 
 
 class InsightResponse(BaseModel):
+  model_config = ConfigDict(json_schema_extra={"examples": [{
+    "insight": [{
+      "teks": "Pesanan Kunyit Asam naik 3 minggu berturut-turut, dari 100 jadi 300 sachet.",
+      "pola": "naik_beruntun", "produkId": "KA", "nama": "Kunyit Asam",
+      "angka": {"minggu": 3, "dari": 100, "ke": 300, "persen": 200, "mingguTerakhir": "2026-12-07"}}],
+    "status": "ok"}]})
   insight: list[InsightItem]
   status: Literal["ok", "template"]
 
@@ -369,7 +466,10 @@ class InsightResponse(BaseModel):
   "/insight",
   dependencies=[Depends(check_token)],
   response_model=InsightResponse,
-  responses={429: {"description": "Kuota LLM habis", "content": {"application/json": {"example": {"error": {"code": "AI_QUOTA"}}}}}},
+  tags=["jawaban AI"],
+  summary="Ringkas pola pesanan mingguan",
+  description="Kode yang memilih pola (naik/turun beruntun, lonjakan, anjlok; maksimal 3, tidak ada bila data < 4 minggu berturut-turut); LLM hanya menulis kalimatnya dan angkanya dicek. Kirim `qty: 0` untuk minggu tanpa pesanan, karena minggu yang tidak ada barisnya dianggap putus, bukan nol. Tanpa pola → `insight: []`.",
+  responses=with_errors({429: {"description": "Kuota LLM habis", "content": {"application/json": {"example": {"error": {"code": "AI_QUOTA"}}}}}}),
 )
 def insight(request: InsightRequest, llm=Depends(get_llm)):
   rows = [row.model_dump(exclude_none=True) for row in request.agregat]

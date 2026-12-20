@@ -90,8 +90,9 @@ Kode tidak harus mengikuti bentuk kode ML yang sudah ada. Yang wajib diikuti han
 | **G** Rapi dan siap deploy | `main.py` (ganti `scratch_api.py`), `/health` sesuai A.14, batas body 2 MB dan teks 500, `APP_ENV`, README. **Uji ujung ke ujung dengan FS belum** (repo FS tidak ada di sesi ini); deploy dan secret produksi dikerjakan manusia | ✅ Kode selesai |
 | **H** README AE | Masalah, data (sintetis), preprocessing, tabel perbandingan 3 model + model terkalibrasi (F1 makro, latensi, ukuran, dari `evaluasi_model.py`), alasan SVM terkalibrasi, uji 26 pertanyaan luar konteks (`test_luar.py`), keterbatasan, cara menjalankan, contoh request/response. **Paragraf keterbatasan masih draf: tim perlu menulis ulang dengan kata sendiri** | ✅ Draf selesai |
 | **I** Mutu model intent | `tuning_model.py`: class_weight, 8 n-gram, nilai C, confusion matrix, ambang dari data dev, uji awal bahasa Jawa. Hasil: pengaturan sekarang tetap (tidak ada yang lolos aturan +0,005 di semua seed); ambang tetap. Jalur `document` kini ikut aturan kata asing < 40% (lihat README, Tuning) | ✅ Selesai |
+| **J** Swagger dan ketahanan | Semua endpoint punya ringkasan, deskripsi, contoh request dan response, dan error 401/413/422 (+429/502/504 bila ada). `test_openapi.py` (22 tes) memastikan contoh itu **benar**: contoh request diposting, hasilnya sama persis dengan contoh response (LLM palsu), dan contoh 401/413 sama dengan body asli. Kuota habis dan lambat sudah diuji per endpoint di tes API masing-masing. Production tetap menutup `/docs` | ✅ Selesai |
 
-`pytest -q` terakhir: 463 passed. Tahap A sampai E dan I sudah ter-commit di branch `claude/ae-extract-b3-b6`.
+`pytest -q` terakhir: 484 passed. Tahap A sampai E, I, dan J sudah ter-commit di branch `claude/ae-extract-b3-b6`.
 
 ---
 

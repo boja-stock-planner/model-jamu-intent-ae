@@ -265,6 +265,25 @@ Isi env di secrets hosting, bukan di repo: minimal `INTERNAL_API_KEY` dan `APP_E
 
 Deploy dan pengisian secret produksi dikerjakan manusia.
 
+### Alamat layanan online
+
+| Layanan | Alamat | Status |
+|---|---|---|
+| ml-service (FastAPI, repo ini) | _diisi setelah deploy_ | belum dideploy |
+| `GET /health` | `<alamat>/health` | sama |
+| Swagger | `<alamat>/docs` | lihat bagian di bawah |
+
+### Swagger (`/docs`) online atau tertutup
+
+Project Plan Asah menyebut `/health` dan `/docs` harus bisa diakses online. Di sisi lain checklist keamanan kami (`docs/checklist-pengembangan.md`) meminta `/docs` tidak terbuka bebas di produksi. Dua hal ini bertentangan, jadi kami jadikan pilihan lewat `APP_ENV`:
+
+| Mode | `/health` | `/docs`, `/redoc`, `/openapi.json` | Dipakai untuk |
+|---|---|---|---|
+| `APP_ENV=production` (bawaan deploy) | terbuka | **404** | Layanan sehari-hari. Express adalah satu-satunya pemanggil |
+| `APP_ENV=development` | terbuka | terbuka | Demo dan penilaian Swagger |
+
+Untuk menunjukkan Swagger ke juri, ubah `APP_ENV` menjadi `development` di secrets hosting, lalu deploy ulang (atau restart), dan kembalikan ke `production` setelah demo. Membuka `/docs` tidak membuka data: semua endpoint selain `/health` tetap menolak permintaan tanpa header `X-Internal-Key` yang benar (401). Yang terlihat hanya nama endpoint, bentuk request/response, dan contoh berlabel dummy.
+
 ### Mendaftarkan webhook Telegram
 
 Setelah server tampil di internet dengan HTTPS dan env bot terisi, daftarkan sekali (ganti nilai di dalam kurung; jangan menaruh token di chat atau commit):

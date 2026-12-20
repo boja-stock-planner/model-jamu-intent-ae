@@ -181,3 +181,13 @@ def test_swagger_shows_the_ask_example_and_error_codes():
   responses = schema["paths"]["/ask"]["post"]["responses"]
   assert {"200", "422", "429", "502", "504"} <= set(responses)
   assert responses["429"]["content"]["application/json"]["example"] == {"error": {"code": "AI_QUOTA"}}
+
+
+@pytest.mark.parametrize("konteks", [
+  {"pesanan": [{"pemesan": "Pak Joko", "noHp": "081234567890"}]},
+  {"pesanan": [{"catatan": "hubungi 081234567890"}]},
+  {"pesanan": [{"telepon": "x"}]},
+], ids=["hp_key", "number_value", "telepon_key"])
+def test_ask_konteks_with_phone_data_is_422(konteks):
+  response = client.post("/ask", json=body(intent="data_bisnis", konteks=konteks), headers=HEADERS)
+  assert response.status_code == 422

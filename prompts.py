@@ -53,6 +53,20 @@ FEW_SHOT = [
 ]
 
 
+# One short focus line per intent, because the konteks has a different shape for each
+INTENT_HINTS = {
+  "data_produksi": "Fokus: berapa yang perlu dibuat, stok, dan kebutuhan bahan (field saran, hitung, pengaturan). Field hitung hanya berisi total bahan.",
+  "data_perkiraan": "Fokus: perkiraan pesanan, kisaran, faktor yang menggeser angka, dan pola pemesan (field perkiraan, faktor, polaPemesan).",
+  "data_bisnis": "Fokus: omzet, jumlah nota, piutang, dan daftar pesanan (field ringkasan, pesanan). Daftar pesanan paling banyak 20 baris, jadi jangan menyimpulkan total dari daftar itu.",
+  "cara_sop": "Fokus: jawab hanya dari potongan panduan (field potongan) dan sebut judul potongan yang dipakai. Kalau tidak ada potongan yang menjawab, katakan belum tahu.",
+}
+
+
+def system_prompt_for(intent):
+  hint = INTENT_HINTS.get(intent)
+  return SYSTEM_PROMPT + ("\n\n" + hint if hint else "")
+
+
 def clean_tags(text):
   # The question and konteks are wrapped in tags, so a closing tag inside them would end the wrapper early
   return text.replace("</pertanyaan>", "").replace("</konteks>", "")
@@ -64,8 +78,8 @@ def format_user_message(pertanyaan, halaman, konteks):
   return f"{page}<pertanyaan>\n{clean_tags(pertanyaan.strip())}\n</pertanyaan>\n<konteks>\n{konteks_json}\n</konteks>"
 
 
-def build_messages(pertanyaan, halaman, konteks):
-  messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+def build_messages(pertanyaan, halaman, konteks, intent=None):
+  messages = [{"role": "system", "content": system_prompt_for(intent)}]
   for example in FEW_SHOT:
     messages.append({"role": "user", "content": format_user_message(
       example["pertanyaan"], example["halaman"], example["konteks"])})

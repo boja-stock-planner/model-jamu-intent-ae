@@ -13,6 +13,7 @@ from ask_llm import AiError, AiQuotaError, AiTimeoutError, call_llm, llm_disable
 from ask_logic import answer_question
 from explain_logic import explain_forecast
 from insight_logic import generate_insights
+from konteks_policy import find_private_data
 from body_limit import BodyLimitMiddleware
 from classify_logic import build_classify_result, build_document_result
 from extraction import extract
@@ -284,6 +285,8 @@ class AskRequest(BaseModel):
   def check_konteks(cls, value):
     if find_recipe_keys(value):
       raise ValueError("konteks tidak boleh memuat resep")
+    if find_private_data(value):
+      raise ValueError("konteks tidak boleh memuat nomor telepon atau kontak")
     if len(json.dumps(value, ensure_ascii=False)) > MAX_KONTEKS_CHARS:
       raise ValueError(f"konteks lebih dari {MAX_KONTEKS_CHARS} karakter")
     return value

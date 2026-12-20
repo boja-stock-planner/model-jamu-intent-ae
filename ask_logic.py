@@ -1,6 +1,7 @@
 from answer_templates import build_template_answer, has_data, sources_from_konteks
 from ask_llm import AiError, AiQuotaError
 from grounding import find_foreign_numbers
+from konteks_policy import filter_konteks
 from prompts import build_messages, build_retry_messages
 
 # Exact text from docs/rencana-teknis.md A.10
@@ -29,6 +30,9 @@ def answer_question(pertanyaan, halaman, intent, konteks, call_llm, skor=None):
   if intent not in DATA_INTENTS:
     raise ValueError(f"/ask does not answer intent {intent!r}")  # data_resep is answered by Express
 
+  # Only this intent's fields are used: for the prompt, the template, the sources and the number check
+  konteks = filter_konteks(intent, konteks)
+
   def template_result():
     jawaban, sumber = build_template_answer(intent, konteks)
     return make_result(intent, skor, jawaban, sumber, "template", "template")
@@ -36,7 +40,7 @@ def answer_question(pertanyaan, halaman, intent, konteks, call_llm, skor=None):
   def llm_result(answer):
     return make_result(intent, skor, answer.text, sources_from_konteks(konteks), "ok", answer.model)
 
-  messages = build_messages(pertanyaan, halaman, konteks)
+  messages = build_messages(pertanyaan, halaman, konteks, intent)
   try:
     first = call_llm(messages)
     foreign = find_foreign_numbers(first.text, konteks)

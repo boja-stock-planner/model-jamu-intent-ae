@@ -259,10 +259,20 @@ Swagger ada di <http://127.0.0.1:8000/docs> (hanya saat `APP_ENV=development`).
 | `LLM_PROVIDER_ORDER` | tidak | Urutan penyedia, bawaan `router-glm,gemini,groq`. Yang tidak ditulis dimatikan, nama salah membuat server gagal start. Project Plan Asah menyebut Gemini: pakai `gemini,router-glm,groq` |
 | `GROQ_API_KEY` | tidak | Kunci Groq, cadangan terakhir |
 | `GUIDE_DIR` | tidak | Folder dokumen panduan untuk `cara_sop` (bawaan: `panduan/` di samping `main.py`). Dokumen yang tidak boleh masuk (resep, jenis tidak dikenal) menghentikan server saat start |
-| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_ALLOWED_CHAT_IDS`, `EXPRESS_BASE_URL`, `EXPRESS_BOT_KEY` | tidak | Bot Telegram. **Kelima-limanya diisi atau tidak sama sekali**; terisi sebagian membuat server gagal start. `TELEGRAM_ALLOWED_CHAT_IDS` berisi angka dipisah koma. Token bot hanya di env server |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_ALLOWED_CHAT_IDS`, `EXPRESS_BASE_URL`, `EXPRESS_BOT_KEY` | tidak | Bot Telegram. **Kelima-limanya diisi atau tidak sama sekali**; terisi sebagian membuat server gagal start. `TELEGRAM_ALLOWED_CHAT_IDS` berisi angka dipisah koma. `EXPRESS_BASE_URL` sampai `/api/v1` (bot memanggil `/bot/ringkas` dan `/bot/tanya`). Token bot hanya di env server |
 | `PORT` | hosting | Diisi hosting (Render) |
 
 Nilai env salah membuat server **gagal start** dengan pesan jelas. Kunci hanya di `.env` (sudah di `.gitignore`) dan di secrets hosting, tidak pernah di kode atau chat.
+
+## Bentuk request dari Express
+
+Express (FS) memakai nama field yang sedikit berbeda dari usul awal AE. AE menerima **keduanya** (`test_fs_contract.py`), dan respons memuat kedua nama:
+
+| Endpoint | Yang diterima tambahan dari Express | Yang ditambahkan di respons |
+|---|---|---|
+| `/extract` | `hari_ini` (= `today`), `produk` dan `pemesan` di tingkat atas (= `master.*`) | `produk_id`, `pemesan_id`, `area` (null bila tidak ada atau ambigu); `periode[]` memuat `dari`/`sampai` di samping `mulai`/`selesai` |
+| `/explain` | `nama` (= `produk`); `produk_id` dan `riwayat` diabaikan | `faktor` (dari request, apa adanya) |
+| `/insight` | `mingguan` dengan `produk_id` (= `agregat` dengan `produkId`); tanpa `today` dipakai tanggal Jakarta hari ini | `ringkasan` dan `temuan[]` (`produk_id`, `jenis`, `pesan`) yang disusun dari kalimat yang sudah lolos cek angka |
 
 ## Contoh pemanggilan
 

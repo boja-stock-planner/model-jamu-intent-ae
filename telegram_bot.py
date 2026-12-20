@@ -117,7 +117,7 @@ def handle_update(update, allowed_chat_ids, express, send):
 
 
 class ExpressClient:
-  """Calls Express with the bot's own key (not an admin cookie). The two paths are a proposal for FS."""
+  """Calls Express with the bot's own key (not an admin cookie). Paths follow FS: EXPRESS_BASE_URL ends in /api/v1."""
 
   def __init__(self, config, client=None):
     self.config = config
@@ -131,7 +131,9 @@ class ExpressClient:
       response = self.client.request(method, self.config.express_base_url + path,
                                      headers=self.headers(chat_id), **kwargs)
       response.raise_for_status()
-      return response.json()
+      body = response.json()
+      # Express wraps every success body as { "data": {...} }
+      return body["data"] if isinstance(body, dict) and isinstance(body.get("data"), dict) else body
     except (httpx.HTTPError, ValueError) as error:
       # Only the type: the message of an httpx error can hold the URL
       raise ExpressError(type(error).__name__) from None

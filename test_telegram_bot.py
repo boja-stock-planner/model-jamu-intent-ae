@@ -161,3 +161,44 @@ def test_bad_chat_ids_fail_fast(ids):
          "EXPRESS_BASE_URL": "https://express.example", "EXPRESS_BOT_KEY": "k"}
   with pytest.raises(ValueError):
     TelegramConfig.from_env(env)
+
+
+# ExpressClient against the real Express shape (FS answer sheet): paths under /api/v1 and
+# every body wrapped as { "data": {...} }.
+def make_express_client(handler):
+  import httpx
+  from telegram_bot import ExpressClient, TelegramConfig
+  config = TelegramConfig("t", "s", frozenset({1}), "https://express.example/api/v1", "bot-key")
+  return ExpressClient(config, client=httpx.Client(transport=httpx.MockTransport(handler)))
+
+
+def test_express_client_unwraps_data_and_sends_bot_headers():
+  import httpx
+  seen = []
+
+  def handler(request):
+    seen.append(request)
+    if request.url.path.endswith("/bot/ringkas"):
+      return httpx.Response(200, json={"data": {"tanggal": "2026-12-20", "ringkasan": "Ringkasan 2026-12-20: aman."}})
+    return httpx.Response(200, json={"data": {"jawaban": "Perlu 2.500 sachet.", "status": "ok"}})
+
+  client = make_express_client(handler)
+  assert client.ringkas(7) == "Ringkasan 2026-12-20: aman."
+  assert client.tanya(7, "berapa?") == "Perlu 2.500 sachet."
+  assert [r.url.path for r in seen] == ["/api/v1/bot/ringkas", "/api/v1/bot/tanya"]
+  assert seen[0].headers["X-Bot-Key"] == "bot-key" and seen[0].headers["X-Telegram-Chat-Id"] == "7"
+
+
+def test_express_client_still_reads_an_unwrapped_body():
+  import httpx
+  client = make_express_client(lambda request: httpx.Response(200, json={"ringkasan": "x"}))
+  assert client.ringkas(7) == "x"
+
+
+@pytest.mark.parametrize("status", [401, 429, 502, 503, 504])
+def test_express_client_error_status_is_express_error(status):
+  import httpx
+  from telegram_bot import ExpressError
+  client = make_express_client(lambda request: httpx.Response(status, json={"error": {"code": "X"}}))
+  with pytest.raises(ExpressError):
+    client.tanya(7, "halo")

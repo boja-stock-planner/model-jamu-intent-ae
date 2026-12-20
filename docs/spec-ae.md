@@ -32,6 +32,7 @@ Kode tidak harus mengikuti bentuk kode ML yang sudah ada. Yang wajib diikuti han
 | Pemilik pengenalan entitas | **AE**, lewat `POST /extract`. Express memanggil `/extract`, tidak membuat ulang logikanya. Mengubah §6.2c dan spec FS task A2 | 20 Des 2026 (usul, konfirmasi ke FS) |
 | Model intent | SVM + `CalibratedClassifierCV`, `scikit-learn==1.6.1` dipin | sudah |
 | Fuzzy produk/pemesan (B3–B4) | Spec bilang jarak ≤ 2 untuk kata ≥ 5 huruf. Dipakai **1 untuk 5–6 huruf, 2 untuk ≥ 7 huruf**, karena "pusing" berjarak 2 dari "puyang". Kata ≤ 4 huruf tidak pernah diperbaiki | 20 Des 2026 (keputusan AE) |
+| `/explain` (D) | Request = data perkiraan (`produk, perkiraan, bawah, atas, mae?, tren?, faktor?`), tanpa konteks bebas, field asing ditolak 422, `bawah ≤ perkiraan ≤ atas`. Template dibuat dari request sendiri, jadi LLM gagal/lambat tetap 200 `template`; hanya kuota habis jadi 429. `tren` memakai bentuk `{arah, persen, label}` dari `GET /perkiraan` | 20 Des 2026 (usul, konfirmasi ke FS) |
 | Tuning model intent (I) | Fitur (kata 1–2 + huruf 3–5), `class_weight=balanced`, C=1 dan ambang 0,70 / 0,60+0,15 **tidak diubah**: tidak ada kandidat lolos aturan +0,005 di 3 seed. **Diubah:** `document` ikut aturan kata asing < 40% (tanya balik 6,5% → 9,2%, akurasi dijawab 96,5% → 96,8%), lalu FS diberi tahu | 20 Des 2026 (keputusan AE) |
 | Satu kata dari nama panjang (B3–B4) | "kencur" → Beras Kencur, "puyang" → Cabe Puyang bila hanya satu produk yang punya kata itu. Dua produk berbagi kata ("jahe") → `ambigu`. Kata umum (`asam`, `merah`, `hangat`, `bu`, `toko`) tidak pernah berdiri sendiri | 20 Des 2026 (keputusan AE) |
 | Nama pemesan kembar (B4) | Area di teks menentukan pilihan; tanpa area atau area bukan milik mereka → `ambigu` | 20 Des 2026 (keputusan AE) |
@@ -82,14 +83,14 @@ Kode tidak harus mengikuti bentuk kode ML yang sudah ada. Yang wajib diikuti han
 | **A** `/classify` | `scratch_api.py`, `classify_logic.py`, auth, 2 policy, tes | ✅ Selesai |
 | **B** `/extract` | B1 jumlah ✅, B2 periode ✅ (77 tes), B3 produk ✅, B4 pemesan ✅, B5 gabung ✅, B6 endpoint ✅ (kode + tes jadi; **kontrak menunggu konfirmasi FS**) | ✅ Kode selesai |
 | **C** `/ask` | Jawaban grounded: validasi angka, retry sekali, template, 429/504/502 (kode + tes jadi, 109 tes baru; **belum dicoba dengan LLM sungguhan, kontrak menunggu FS**) | ✅ Kode selesai |
-| **D** `/explain` | Penjelasan perkiraan | Belum |
+| **D** `/explain` | `explain_logic.py` + `POST /explain`: pakai validasi angka dan retry dari C, template dari request sendiri (34 tes baru). **Belum dicoba dengan LLM sungguhan, kontrak menunggu FS (endpoint Express baru)** | ✅ Kode selesai |
 | **E** `/insight` | Ringkasan pola | Belum |
 | **F** `/forecast` | Bungkus model DS | Belum |
 | **G** Rapi dan siap deploy | `main.py` (ganti `scratch_api.py`), `/health` sesuai A.14, batas body 2 MB dan teks 500, `APP_ENV`, README. **Uji ujung ke ujung dengan FS belum** (repo FS tidak ada di sesi ini); deploy dan secret produksi dikerjakan manusia | ✅ Kode selesai |
 | **H** README AE | Masalah, data (sintetis), preprocessing, tabel perbandingan 3 model + model terkalibrasi (F1 makro, latensi, ukuran, dari `evaluasi_model.py`), alasan SVM terkalibrasi, uji 26 pertanyaan luar konteks (`test_luar.py`), keterbatasan, cara menjalankan, contoh request/response. **Paragraf keterbatasan masih draf: tim perlu menulis ulang dengan kata sendiri** | ✅ Draf selesai |
 | **I** Mutu model intent | `tuning_model.py`: class_weight, 8 n-gram, nilai C, confusion matrix, ambang dari data dev, uji awal bahasa Jawa. Hasil: pengaturan sekarang tetap (tidak ada yang lolos aturan +0,005 di semua seed); ambang tetap. Jalur `document` kini ikut aturan kata asing < 40% (lihat README, Tuning) | ✅ Selesai |
 
-`pytest -q` terakhir: 362 passed. Tahap A sampai I sudah ter-commit di branch `claude/ae-extract-b3-b6`.
+`pytest -q` terakhir: 396 passed. Tahap A sampai D dan I sudah ter-commit di branch `claude/ae-extract-b3-b6`.
 
 ---
 

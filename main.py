@@ -2,15 +2,16 @@ import json
 import os
 import secrets
 from datetime import date
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from ask_llm import AiError, AiQuotaError, AiTimeoutError, call_llm, llm_disabled
 from ask_logic import answer_question
+from explain_logic import explain_forecast
 from body_limit import BodyLimitMiddleware
 from classify_logic import build_classify_result, build_document_result
 from extraction import extract
@@ -257,3 +258,60 @@ def ask(request: AskRequest, llm=Depends(get_llm)):
     return JSONResponse(status_code=504, content={"error": {"code": "AI_TIMEOUT"}})
   except AiError:
     return JSONResponse(status_code=502, content={"error": {"code": "AI_ERROR"}})
+
+
+
+# ---------------------------------------------------------------------------
+# POST /explain  (contract proposal: docs/rencana-teknis.md A.14)
+# "Kenapa angkanya segini?" for one forecast. Same grounding as /ask. A failing LLM
+# gives a template (200), so only quota is an error.
+# ---------------------------------------------------------------------------
+
+class Trend(BaseModel):
+  model_config = ConfigDict(extra="forbid")
+  arah: Literal["naik", "turun", "stabil"]
+  persen: float | None = Field(default=None, ge=0, le=100_000)
+  label: str | None = Field(default=None, max_length=100)
+
+
+class ExplainRequest(BaseModel):
+  model_config = ConfigDict(
+    extra="forbid",
+    str_strip_whitespace=True,
+    json_schema_extra={"examples": [{
+      "produk": "Rempah Pagi", "perkiraan": 4500, "bawah": 3000, "atas": 6000, "mae": 1300,
+      "tren": {"arah": "naik", "persen": 50}, "faktor": ["Mendekati Lebaran (3 minggu lagi): +12%"],
+    }]},
+  )
+  produk: str = Field(min_length=1, max_length=100)
+  perkiraan: int | float = Field(ge=0)
+  bawah: int | float = Field(ge=0)
+  atas: int | float = Field(ge=0)
+  mae: int | float | None = Field(default=None, ge=0)
+  tren: Trend | None = None
+  faktor: list[Annotated[str, Field(max_length=200)]] = Field(default_factory=list, max_length=10)
+
+  @model_validator(mode="after")
+  def check_range(self):
+    if not self.bawah <= self.perkiraan <= self.atas:
+      raise ValueError("harus bawah <= perkiraan <= atas")
+    return self
+
+
+class ExplainResponse(BaseModel):
+  penjelasan: str
+  sumber: list[str]
+  status: Literal["ok", "template"]
+
+
+@app.post(
+  "/explain",
+  dependencies=[Depends(check_token)],
+  response_model=ExplainResponse,
+  responses={429: {"description": "Kuota LLM habis", "content": {"application/json": {"example": {"error": {"code": "AI_QUOTA"}}}}}},
+)
+def explain(request: ExplainRequest, llm=Depends(get_llm)):
+  try:
+    return explain_forecast(request.model_dump(exclude_none=True), llm)
+  except AiQuotaError:
+    return JSONResponse(status_code=429, content={"error": {"code": "AI_QUOTA"}})

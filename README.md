@@ -50,7 +50,9 @@ Dicocokkan dengan `docs/checklist_umkm_asah_terstruktur.csv`. Status: **Selesai*
 |---|---|---|
 | `data/intent_dataset.csv` | Melatih dan menguji model intent | Sintetis: GPT, ditulis tim, augmentasi (kolom `sumber`) |
 | `data/dummy_bulanan.csv` | Perbandingan perkiraan bulanan | Sintetis, dibuat `forecast_bulanan.py`, berlabel DUMMY |
-| Kamus slang, daftar kata valid, stopword | Preprocessing | Disusun tim dengan bantuan AI generatif dari sumber terbuka (rincian di notebook) |
+| Kamus slang (`kamus_alay.csv`) | Preprocessing | [Kamus Alay, okkyibrohim](https://github.com/okkyibrohim/id-multi-label-hate-speech-and-abusive-language-detection), disesuaikan tim. Lisensi belum dicek tim |
+| Daftar kata valid (`kata_valid.txt`) | Preprocessing | [Kumpulan kata KBBI, damzaky](https://github.com/damzaky/kumpulan-kata-bahasa-indonesia-KBBI), disesuaikan tim. Lisensi belum dicek tim |
+| Stopword (`stopwords.txt`) | Preprocessing | Disusun tim dengan bantuan AI generatif (rincian di notebook) |
 | scikit-learn 1.6.1, pandas, joblib | TF-IDF, SVM, Logistic Regression, Naive Bayes, evaluasi | Library sumber terbuka (`requirements.txt`) |
 | RapidFuzz | Pencocokan nama yang salah ketik | Library sumber terbuka |
 | FastAPI, Pydantic, uvicorn, httpx | Layanan REST dan Swagger | Library sumber terbuka |

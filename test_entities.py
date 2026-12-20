@@ -1,0 +1,30 @@
+import pytest
+
+from entities import parse_quantity
+
+
+@pytest.mark.parametrize("text, expected", [
+  # Cases from the first table
+  ("stok 1.500 sachet cukup?", 1500),
+  ("pesan 3rb sachet", 3000),
+  ("20 botol jahe", None),
+  ("omzet 3 bulan lalu", None),
+  ("omzet bulan ini", None),
+  ("stok 1.500 saset", 1500),
+  ("sisa 40 bks", 40),
+  ("sisa 40 bngks", 40),
+  ("kunyit 15 kilo", 15),
+  ("pesan 12 pc", 12),
+  ("pesan 12 pcs", 12),
+  # What the preprocessor produces: "3rb" becomes "3 ribu"
+  ("stok 1.500 sachet pesan 3 ribu", 1500),
+  ("pesan 3 ribu", 3000),
+  # Case and glued writing
+  ("Stok 1500 SACHET", 1500),
+  ("10kg gula", 10),
+  # Must NOT match
+  ("20kgx", None),
+  ("harga 3rbu", None),
+])
+def test_parse_quantity(text, expected):
+  assert parse_quantity(text) == expected

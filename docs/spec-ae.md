@@ -245,6 +245,8 @@ F bisa dipindah ke belakang kalau DS belum siap.
 
 ## Yang harus disampaikan ke tim lain
 
+Daftar pertanyaan bernomor yang siap dikirim: `docs/pertanyaan-untuk-tim.md`.
+
 | Ke | Isi | Sebelum tahap |
 |---|---|---|
 | FS | Pengenalan entitas dipegang AE lewat `/extract`; jawaban 5 pertanyaan kontrak Tahap B | B5 |

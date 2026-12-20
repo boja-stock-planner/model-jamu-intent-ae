@@ -168,6 +168,9 @@ Opsional (MS3). Bot hanya meneruskan: pertanyaan dikirim ke **Express** (yang me
 - **Uji di luar konteks kecil dan ditulis oleh pembuat sistem.** 26 pertanyaan, semuanya dalam bahasa baku atau gaul ringan, bukan dari pengguna sungguhan. Lolos semuanya belum berarti tidak akan ada yang lolos di pemakaian nyata.
 - **Evaluasi LLM kecil.** Hanya 65 kalimat yang diteruskan ke LLM pada data uji, sehingga ketidakpastiannya sekitar 10 poin persentase. `/ask` belum pernah dicoba dengan LLM sungguhan: tes memakai LLM palsu, dan validasi angka yang menjaga keamanannya. Validator itu ketat, jadi pembulatan atau penjumlahan oleh LLM dianggap angka asing dan jawabannya jatuh ke template.
 - **Latensi diukur pada satu mesin, satu permintaan sekali jalan.** Belum ada uji beban, dan angkanya tidak mencakup panggilan LLM.
+- **Akurasi `/extract` diukur pada 25 chat buatan** yang labelnya ditulis penulis kode, jadi angkanya (produk, pemesan, periode 100%, jumlah 92%) cenderung optimis. Angka tanpa satuan ("jahe 300") sengaja tidak dibaca sebagai jumlah.
+- **`/forecast` hanya model pembanding sementara**: rata-rata bergerak dan Holt teredam atas total mingguan, bukan model DS. Kisarannya perkiraan ∓ 1,5 × MAE, bukan interval statistik, dan belum diuji pada data bulanan 24 bulan seperti yang diminta Project Plan.
+- **Gemini sebagai penyedia pertama belum pernah dipanggil dengan key asli.** Nama model dan opsinya masih perlu dibuktikan lewat `cek_llm_asli.py`.
 - **Kontrak `/extract` dan `/ask` masih usulan** sampai FS mengonfirmasi (`docs/rencana-teknis.md` A.14).
 
 ## Uji dengan LLM sungguhan

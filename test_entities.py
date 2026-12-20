@@ -43,6 +43,12 @@ from entities import find_quantities
   ("omzet 3 bulan lalu", []),
   ("20kgx", []),
   ("", []),
+  # A decimal is never cut in half: "2,5 kg" must not become 5 kg. The contract has integer
+  # quantities, so a decimal is left out (nothing is guessed) instead of read as a wrong number.
+  ("kopi jamu 2,5 kg", []),
+  ("pesan 0.5 kg", []),
+  ("pesan 12,5 kilo dan 40 bks", [{"nilai": 40, "satuan": "bungkus"}]),
+  ("pesan 20, 5 kg", [{"nilai": 5, "satuan": "kg"}]),
 ])
 def test_find_quantities(text, expected):
   assert find_quantities(text) == expected

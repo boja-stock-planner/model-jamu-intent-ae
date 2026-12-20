@@ -19,7 +19,8 @@ ALL_WORDS = sorted(list(MULTIPLIER_WORDS) + list(UNIT_ALIASES), key=len, reverse
 #   number: "1.500" (dot = thousands separator) or plain digits like "20" and "1500"
 #   \b at the end stops "3rbu" or "20kgx" from matching
 QUANTITY_PATTERN = re.compile(
-  r"(?P<number>\d{1,3}(?:\.\d{3})+|\d+)\s*"
+  # (?<!\d[.,]) and (?<!\d): never start in the middle of a number, so "2,5 kg" is not read as "5 kg"
+  r"(?<!\d[.,])(?<!\d)(?P<number>\d{1,3}(?:\.\d{3})+|\d+)\s*"
   r"(?P<word>" + "|".join(ALL_WORDS) + r")\b",
   re.IGNORECASE,
 )

@@ -71,6 +71,37 @@ Data dibagi 80/20 dengan `StratifiedGroupKFold` (kelompok = `induk_id`, `random_
 
 **Kapan LLM dipakai.** Model menjawab sendiri bila skor tertinggi minimal 0,70 **dan** kurang dari 40% katanya asing. Selain itu kalimat diteruskan ke LLM (GLM, cadangan Groq, batas waktu 8 detik). Bila LLM juga gagal, sistem menanyakan balik. Pada CV data latih, 88,9% kalimat dijawab model dengan akurasi 97,6% dan 11,1% diteruskan. Pada data uji (602 kalimat, 2 contoh prompt dikeluarkan), 65 kalimat (10,8%) diteruskan ke LLM; pada kalimat itu akurasi naik dari 69,2% (model saja) menjadi 78,5%, dan pada seluruh data uji akurasi 0,945 menjadi 0,955 serta F1 makro 0,942 menjadi 0,953. Hasil LLM ini diukur di notebook dengan kunci API sungguhan; tes otomatis tidak memanggil LLM.
 
+## Tuning dan hasilnya
+
+Semua dijalankan oleh `tuning_model.py`. Aturan dicatat sebelum angka dilihat: pengaturan fitur baru dipakai hanya bila F1 makro rata-rata 3 seed (42, 7, 2024) naik minimal 0,005 **dan** naik di setiap seed. Tuning memakai CV berkelompok pada data latih saja (2.400 kalimat, kelompok `induk_id`). Data uji dibuka sekali, di akhir.
+
+| Yang dicoba | Hasil (F1 makro CV) | Keputusan |
+|---|---|---|
+| `class_weight` tanpa vs `balanced` | 0,932 vs 0,932 (recall `data_resep` 0,909 vs 0,921) | tetap `balanced` |
+| 8 konfigurasi n-gram (kata 1 / 1-2 / 1-3, huruf 2-4 / 3-5 / 3-6 / 4-6, dan hanya salah satunya) | sekarang 0,932; terbaik lain 0,932 (huruf 3-6); kata 1-2 saja 0,905 | **tidak diganti**, tidak ada yang lolos aturan |
+| C = 0,1 / 0,5 / 1 / 2 / 5 | 0,915 / 0,929 / 0,932 / 0,932 / 0,932 | tetap C = 1 |
+
+Jadi tuning tidak menaikkan skor: pengaturan sekarang sudah di dataran atas, dan angka akhir (F1 makro uji 0,942) tidak berubah.
+
+**Confusion matrix** (prediksi out-of-fold data latih, seed 42, F1 makro 0,937). Pertukaran terbesar: `luar` dibaca `cara_sop` 22 kalimat, `cara_sop` dibaca `luar` 13, `data_perkiraan` dibaca `data_bisnis` 10, `data_bisnis` dibaca `data_perkiraan` 9. Pertukaran `luar`/`cara_sop` ini wajar: pertanyaan umum berbentuk "bagaimana cara ..." mirip pertanyaan SOP.
+
+**Ambang** (skor terkalibrasi out-of-fold, 2.400 kalimat, akurasi semua kalimat 0,938):
+
+| Ambang `model_llm` | Dijawab model | Akurasi yang dijawab | Ke LLM |
+|---|---|---|---|
+| 0,50 | 96,0% | 94,9% | 4,0% |
+| 0,60 | 90,8% | 96,8% | 9,2% |
+| 0,65 | 88,6% | 97,2% | 11,4% |
+| **0,70 (dipakai)** | 86,5% | 97,8% | 13,5% |
+| 0,80 | 80,5% | 98,4% | 19,5% |
+| 0,90 | 67,5% | 99,5% | 32,5% |
+
+Ambang 0,70 tetap: menaikkannya menukar sedikit akurasi dengan jauh lebih banyak panggilan LLM, dan LLM punya kuota serta batas waktu. Untuk `document`, batas 0,60 / selisih 0,15 sekarang menanyakan balik 6,5% dengan akurasi 96,5%. Pada skor 0,60 selisih 0,05 sampai 0,20 hasilnya sama, jadi selisih bukan penentu di data ini; skor 0,70 menanyakan balik 11,1%. Tidak diubah.
+
+**Usul untuk tim (belum diterapkan): jalur `document` ikut memeriksa kata asing.** Sekarang `document` mengabaikan rasio kata asing. Bila ditambah aturan "kata asing < 40%", tanya balik naik dari 6,5% ke 9,2% pada data latih dan dari 5,0% ke 8,1% pada data uji, dengan akurasi yang dijawab 96,5% ke 96,8% (latih) dan 96,3% ke 96,6% (uji). Untungnya kecil, tetapi arahnya konsisten, dan kalimat dengan kata asing ≥ 40% (3,0% dari data latih) hanya benar 80,6%. Jawaban salah lebih mahal daripada pertanyaan balik, jadi saya condong menerapkannya. Karena mengubah perilaku yang sudah dipakai FS, ini keputusan tim.
+
+**Uji awal bahasa Jawa** (12 kalimat buatan asisten, belum diperiksa penutur asli, bukan data latih; hanya petunjuk): `model_llm` tanpa LLM menjawab sendiri 4 dari 12 (4 benar), sisanya diteruskan ke LLM. `document` menjawab 10 dari 12, benar 8, salah pada "kepriye carane nambah stok awal" (dibaca `data_produksi`, 60% kata asing) dan "kapan kafe rimba pesen maneh" (dibaca `data_bisnis`). Jadi `document` bisa menjawab salah pada bahasa daerah; ini alasan tambahan untuk usul di atas. Sampel 12 terlalu kecil untuk angka akurasi.
+
 ## Uji pertanyaan di luar konteks
 
 `test_luar.py` menguji 26 pertanyaan yang tidak ada di dataset (umum seperti cuaca dan harga bitcoin, serta pertanyaan yang menyebut jahe, kunyit, atau temulawak tetapi bukan soal aplikasi), dengan LLM dimatikan, jadi yang diukur hanya model terlatih. Syaratnya: pertanyaan tidak boleh masuk ke intent data. Hasilnya:

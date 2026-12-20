@@ -12,6 +12,90 @@ Layanan internal yang dipanggil Express (repo FS), tidak pernah langsung oleh br
 Kontrak lengkap ada di `docs/rencana-teknis.md` (A.10 dan A.14). Aturan proyek ada di `docs/spec-ae.md`.
 Belum ada: `/forecast` (menunggu fungsi baseline dari DS), `/explain`, `/insight`, RAG.
 
+Bagian pertama README ini (Masalah sampai Keterbatasan) menjelaskan model intent. Cara menjalankan layanan ada setelahnya.
+
+## Masalah
+
+Admin Boja bertanya lewat chat dengan bahasa sehari-hari ("brp stok kunyit asam", "omzet bulan lalu", "cara benerin nota yg salah ketik"). Sistem harus tahu **maksud** tiap pertanyaan (*intent*) sebelum mengambil data yang tepat, menolak pertanyaan yang tidak ada hubungannya dengan Boja, dan tidak membiarkan LLM mengarang angka.
+
+Enam intent: `data_produksi`, `data_perkiraan`, `data_bisnis`, `data_resep`, `cara_sop`, dan `luar`. Model ini hanya memilih jalur. Data diambil Express, jawaban dirangkai LLM, dan angkanya diperiksa kode (lihat "Aturan yang dijaga kode").
+
+## Data
+
+**Seluruh data sintetis.** Tidak ada chat pengguna asli, resep asli, nomor telepon, atau nama pelanggan asli di repo ini.
+
+| | |
+|---|---|
+| File | `data/intent_dataset.csv`, 3.015 kalimat berlabel |
+| Per intent | `data_perkiraan` 562, `data_bisnis` 562, `luar` 561, `data_produksi` 561, `cara_sop` 560, `data_resep` 209 |
+| Asal kalimat | GPT 1.630, ditulis tim 1.055, augmentasi 330 (kolom `sumber`) |
+| Panjang | median 8 kata, 95% tidak lebih dari 13 kata, terpanjang 20 kata |
+| Pengelompokan | kolom `induk_id`: parafrase dari satu kalimat induk selalu berada di sisi yang sama (latih atau uji), supaya kalimat yang nyaris kembar tidak bocor ke data uji |
+
+Kalimat `data_resep` paling sedikit, jadi model dilatih dengan `class_weight="balanced"` dan dinilai dengan F1 makro, bukan akurasi. Kamus slang, daftar kata valid, dan stopword disusun tim dengan bantuan AI generatif dari sumber terbuka (rincian di notebook, bagian "Dataset yang digunakan").
+
+## Preprocessing
+
+`preprocessing.py` dipakai sama persis oleh notebook dan layanan ini. Urutannya:
+
+1. Membuang noise dan merapikan format (angka dan satuan yang menempel, mis. `3rb`).
+2. Mengunci frasa agar tidak terpecah.
+3. Menyeragamkan tiap kata: kamus slang, huruf yang diulang-ulang, dan koreksi salah ketik dengan `rapidfuzz`.
+4. Membuang stopword.
+
+Hasilnya diubah menjadi fitur TF-IDF: kata tunggal dan pasangan dua kata, ditambah potongan 3 sampai 5 huruf (`char_wb`) agar variasi ejaan tetap berbagi fitur.
+
+## Model dan perbandingan
+
+Data dibagi 80/20 dengan `StratifiedGroupKFold` (kelompok = `induk_id`, `random_state=42`): 2.400 kalimat latih (setelah membuang duplikat teks bersih) dan 604 kalimat uji, tanpa satu pun kelompok yang muncul di keduanya. F1 makro CV memakai 5 fold dengan pembagian yang sama pada data latih.
+
+| Model | F1 makro CV (5-fold) | F1 makro uji | Akurasi uji | Latensi median (ms) | Latensi p95 (ms) | Ukuran (KB) |
+|---|---|---|---|---|---|---|
+| Naive Bayes (ComplementNB) | 0,856 ± 0,017 | 0,894 | 0,906 | 1,31 | 1,45 | 3.122 |
+| Logistic Regression (balanced) | 0,914 ± 0,003 | 0,934 | 0,937 | 0,97 | 1,07 | 1.729 |
+| Linear SVM (balanced, C=1) | **0,936 ± 0,009** | **0,944** | **0,947** | **0,72** | **0,87** | 1.728 |
+| Linear SVM + kalibrasi (`model_intent.joblib`, **dipakai**) | - | 0,942 | 0,945 | 1,41 | 1,64 | 1.824 |
+
+- Latensi = satu kalimat per panggilan (vektorisasi + prediksi), median dan persentil ke-95 dari 300 kalimat uji dalam 3 putaran. Diukur di container 4 inti x86_64, Python 3.13, scikit-learn 1.6.1. Angka ini bergantung mesin dan tidak mencakup LLM cadangan. Preprocessing menambah sekitar 0,01 ms.
+- Naive Bayes di sini adalah varian `ComplementNB`. `MultinomialNB` biasa lebih buruk lagi (F1 makro CV 0,758, recall `data_resep` 0,208). Rincian penanganan imbalance ada di notebook, bagian 7.2.
+- Tuning `C` Linear SVM pada 0,1 sampai 5: F1 makro CV 0,919 sampai 0,936, terbaik di `C=1` (bawaan). Hasilnya stabil untuk `C` 0,5 sampai 5.
+- Semua angka bisa diulang: `python evaluasi_model.py`. Angka CV dan uji sama dengan yang tercetak di notebook.
+
+**Kenapa Linear SVM terkalibrasi.**
+- F1 makro CV tertinggi dari tiga algoritma (0,936 lawan 0,914 dan 0,856), dan hasil uji sejalan (0,944), jadi tidak ada tanda overfitting.
+- Paling cepat dan paling kecil di antara model yang akurat.
+- `LinearSVC` tidak menghasilkan peluang, padahal aturan routing butuh skor (ambang 0,70, dan aturan dokumen 0,60 dengan selisih 0,15). Karena itu dibungkus `CalibratedClassifierCV` yang dilatih dengan pembagian berkelompok yang sama. Harganya kecil: F1 makro uji 0,944 menjadi 0,942, latensi 0,72 menjadi 1,41 ms.
+- Logistic Regression sudah punya peluang bawaan, tetapi F1 makro-nya lebih rendah (0,914) dan recall `data_resep` pada CV lebih rendah dari SVM.
+
+**Per intent pada data uji** (model SVM sebelum kalibrasi, dari notebook): F1 0,918 sampai 0,967. Terendah `data_resep` (F1 0,918, recall 0,886). Pertukaran terbanyak: `data_bisnis` dan `data_perkiraan` (6 kalimat, dua arah), lalu `cara_sop` yang dibaca sebagai `data_bisnis` (5 kalimat).
+
+**Kapan LLM dipakai.** Model menjawab sendiri bila skor tertinggi minimal 0,70 **dan** kurang dari 40% katanya asing. Selain itu kalimat diteruskan ke LLM (GLM, cadangan Groq, batas waktu 8 detik). Bila LLM juga gagal, sistem menanyakan balik. Pada CV data latih, 88,9% kalimat dijawab model dengan akurasi 97,6% dan 11,1% diteruskan. Pada data uji (602 kalimat, 2 contoh prompt dikeluarkan), 65 kalimat (10,8%) diteruskan ke LLM; pada kalimat itu akurasi naik dari 69,2% (model saja) menjadi 78,5%, dan pada seluruh data uji akurasi 0,945 menjadi 0,955 serta F1 makro 0,942 menjadi 0,953. Hasil LLM ini diukur di notebook dengan kunci API sungguhan; tes otomatis tidak memanggil LLM.
+
+## Uji pertanyaan di luar konteks
+
+`test_luar.py` menguji 26 pertanyaan yang tidak ada di dataset (umum seperti cuaca dan harga bitcoin, serta pertanyaan yang menyebut jahe, kunyit, atau temulawak tetapi bukan soal aplikasi), dengan LLM dimatikan, jadi yang diukur hanya model terlatih. Syaratnya: pertanyaan tidak boleh masuk ke intent data. Hasilnya:
+
+| Kebijakan | `luar` (ditolak) | Tanya balik | Masuk intent data |
+|---|---|---|---|
+| `model_llm` (bawaan) | 22 | 4 | 0 |
+| `document` | 23 | 3 | 0 |
+
+Pertanyaan umum yang menyebut bahan jamu ("cara menanam jahe di pot", "manfaat temulawak") juga ditolak dengan benar. Tetapi jumlahnya baru 26, jadi hasil ini belum cukup untuk menyimpulkan banyak (lihat keterbatasan).
+
+## Keterbatasan
+
+<!-- DRAF: fakta di bagian ini sudah diperiksa, tetapi paragrafnya sebaiknya ditulis ulang anggota tim dengan kata sendiri. Juri akan menanyakannya. -->
+
+- **Datanya buatan, bukan chat asli.** 3.015 kalimat dibuat GPT (1.630), ditulis tim (1.055), atau hasil augmentasi (330). Variasi ejaan dan gaya bahasanya mencerminkan imajinasi generator dan penulisnya, bukan kebiasaan mengetik admin Boja yang sebenarnya. Skor F1 0,94 mengukur kemampuan membedakan kalimat bergaya data ini. Itu belum membuktikan kinerja yang sama pada chat nyata.
+- **Pembagian uji dijaga, tetapi sumbernya sama.** Parafrase satu induk tidak pernah terpisah antara data latih dan uji, namun data uji tetap berasal dari generator dan penulis yang sama dengan data latih. Data uji juga sudah dilihat lebih dari sekali (sebelum dan sesudah perbaikan label), jadi angkanya sedikit lebih optimis.
+- **Pertanyaan sangat pendek dan ambigu bisa dijawab terlalu yakin.** "gimana stok?" dibaca `cara_sop` dengan skor 0,997, padahal bisa berarti jumlah stok (`data_produksi`). Ambang skor tidak menangkap kasus seperti ini karena modelnya merasa yakin.
+- **Bahasa daerah belum terwakili cukup.** Dataset tidak memuat bahasa Jawa, dan sebagian kalimat bahasa daerah lain (mis. "caro", "dak tau nian") belum dikenali. Kalimat dengan 40% kata asing atau lebih memang diteruskan ke LLM walau model yakin, tetapi itu hanya pengaman, bukan pengganti data.
+- **Batas antar intent memang kabur**, terutama `data_bisnis` dengan `data_perkiraan` dan `cara_sop` dengan `data_produksi`. `data_resep` punya data paling sedikit (209 kalimat) dan recall terendah (0,886): sebagian permintaan resep terbaca `luar`. Itu menolak, bukan membocorkan, tetapi pengguna sah bisa ditolak.
+- **Uji di luar konteks kecil dan ditulis oleh pembuat sistem.** 26 pertanyaan, semuanya dalam bahasa baku atau gaul ringan, bukan dari pengguna sungguhan. Lolos semuanya belum berarti tidak akan ada yang lolos di pemakaian nyata.
+- **Evaluasi LLM kecil.** Hanya 65 kalimat yang diteruskan ke LLM pada data uji, sehingga ketidakpastiannya sekitar 10 poin persentase. `/ask` belum pernah dicoba dengan LLM sungguhan: tes memakai LLM palsu, dan validasi angka yang menjaga keamanannya. Validator itu ketat, jadi pembulatan atau penjumlahan oleh LLM dianggap angka asing dan jawabannya jatuh ke template.
+- **Latensi diukur pada satu mesin, satu permintaan sekali jalan.** Belum ada uji beban, dan angkanya tidak mencakup panggilan LLM.
+- **Kontrak `/extract` dan `/ask` masih usulan** sampai FS mengonfirmasi (`docs/rencana-teknis.md` A.14).
+
 ## Menjalankan di lokal
 
 ```bash
@@ -78,7 +162,8 @@ Kode error: `401` kunci salah atau tidak ada · `413` body lebih dari 2 MB (`PAY
 ## Tes
 
 ```bash
-pytest -q
+pytest -q                    # semua tes
+python evaluasi_model.py     # mengulang tabel perbandingan model (sekitar satu menit)
 ```
 
 Tidak ada tes yang memanggil LLM atau API luar sungguhan. Tes `/ask` memakai LLM palsu (`app.dependency_overrides[get_llm]`).

@@ -22,6 +22,8 @@ Cara pakai: kirim bagian untuk masing-masing tim, minta jawaban per nomor. Bila 
 | FS-12 | Jalur klasifikasi `document` sekarang menanyakan balik bila kata asing ≥ 40% (bentuk respons tidak berubah, tanya balik naik dari 6,5% ke 9,2%). Express sudah menangani `aksi: "tanya_balik"` dengan baik? | Ya |
 | FS-13 | **Bot Telegram:** Express perlu dua endpoint untuk bot, dengan kunci terpisah `X-Bot-Key` + header `X-Telegram-Chat-Id`: `GET /bot/ringkas` → `{ ringkasan: string }` dan `POST /bot/tanya { pertanyaan }` → `{ jawaban: string }`. Express mencatat ke `ai_riwayat` dengan pelaku `telegram:<chat_id>`. Mau dibuat (MS3)? | Dibuat bila waktu cukup |
 | FS-14 | **Panduan `cara_sop`:** bila `konteks.potongan` kosong, FastAPI mencari sendiri di `panduan/` (TF-IDF). Cukup Express mengirim `konteks: {}` untuk intent `cara_sop`? Atau Express sendiri yang mau mencari? | FastAPI mencari |
+| FS-15 | **Nama endpoint:** Project Plan menyebut `/intent` dan `/parse-order`; kode kita `/classify` dan `/extract`. Keduanya sekarang bisa dipanggil (alias, sama persis). Mana yang ditulis di `contracts/` dan dipakai Express? | Pilih satu nama, alias tetap hidup |
+| FS-16 | **Penanda `template_guard`:** uji "penjaga angka" di Plan mengharapkan penanda ini. Respons `/ask`, `/explain`, `/insight` kita sudah punya `status: "template"` saat jawaban LLM diganti template. Cukup, atau UI butuh field `template_guard: true` terpisah? | `status` cukup |
 
 ## Untuk DS
 
@@ -31,6 +33,7 @@ Cara pakai: kirim bagian untuk masing-masing tim, minta jawaban per nomor. Bila 
 | DS-2 | Batas pola untuk `/insight` pilihan AE, belum dari data: naik/turun beruntun ≥ 3 minggu dengan perubahan ≥ 20% dan ≥ 10 sachet; lonjakan/anjlok ≥ 50% dari rata-rata 4 minggu sebelumnya. Masuk akal untuk data Boja? Ada batas lain yang lebih cocok? | Pakai angka ini |
 | DS-3 | Untuk `/insight`, apakah agregat per minggu per produk sudah bisa dihasilkan DS, atau Express yang menghitung dari pesanan? | Express |
 | DS-4 | Bentuk faktor di `/explain`: `faktor` berupa kalimat siap tampil ("Mendekati Lebaran (3 minggu lagi): +12%"). Sesuai keluaran `/forecast` §5.5? | Kalimat siap tampil |
+| DS-5 | **Perkiraan bulanan:** Plan meminta `/forecast` bulanan per jamu, minimal dua model (MAE, WAPE, MASE, rolling origin), dan < 12 bulan data = "Belum bisa diperkirakan". `/forecast` kita mingguan dengan batas 8 minggu (stand-in AE). Apakah model DS menggantikannya, dan bentuk respons mengikuti kontrak A.14? | Model DS menggantikan |
 
 ## Untuk seluruh tim
 

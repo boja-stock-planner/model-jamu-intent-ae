@@ -35,6 +35,10 @@ Kode tidak harus mengikuti bentuk kode ML yang sudah ada. Yang wajib diikuti han
 | Satu kata dari nama panjang (B3–B4) | "kencur" → Beras Kencur, "puyang" → Cabe Puyang bila hanya satu produk yang punya kata itu. Dua produk berbagi kata ("jahe") → `ambigu`. Kata umum (`asam`, `merah`, `hangat`, `bu`, `toko`) tidak pernah berdiri sendiri | 20 Des 2026 (keputusan AE) |
 | Nama pemesan kembar (B4) | Area di teks menentukan pilihan; tanpa area atau area bukan milik mereka → `ambigu` | 20 Des 2026 (keputusan AE) |
 | Bentuk `/extract` (B5–B6) | Usul bawaan dipakai karena FS belum menjawab: `jumlah` dan `periode` berupa list, `ambigu: [{jenis, kandidat[id]}]`, `label` periode ikut dikirim. **Belum dikonfirmasi FS** | 20 Des 2026 (usul) |
+| Bentuk `/ask` (C) | `skor` opsional di request supaya response tetap sesuai A.10. Kuota → selalu 429. LLM lambat/gagal + `konteks` berisi → 200 template; `konteks` kosong → 504 (lambat) atau **502 AI_ERROR** (kode baru). `data_resep` dan `konteks` berisi kunci "resep" → 422. **Belum dikonfirmasi FS** | 20 Des 2026 (usul) |
+| Validasi angka (C) | Ketat: pembulatan ("sekitar 2,3" untuk 2,25) dan jumlah yang dihitung LLM dianggap asing → template. Angka di kunci dan string `konteks` (tanggal, "30 hari") dianggap datang dari sistem. Penanda daftar "1." di awal baris diabaikan. Minus diabaikan | 20 Des 2026 (keputusan AE) |
+| Template (C) | Generik ("label: nilai", maks 12 baris, 5 item per daftar) karena isi tiap field `konteks` belum disepakati dengan FS. Dirapikan per intent di Tahap K. Dijaga tes bahwa template tidak pernah memuat angka asing | 20 Des 2026 |
+| Env `/ask` (C) | `LLM_FALLBACK_ENABLED=false` juga mematikan LLM untuk `/ask` (selalu template). Tes memakai `dependency_overrides[get_llm]`, tidak pernah memanggil LLM sungguhan | 20 Des 2026 |
 | Batas yang diketahui (B3–B4) | "kunyit" sendiri bisa bahan atau produk; dibaca sebagai produk bila unik. Nama pemesan yang mirip kata biasa ("Toko Sehat") bisa salah cocok. "jahe merah" vs "jahe hangat" bergantung pada master dari FS | 20 Des 2026 |
 | Ambang | Fallback LLM bila skor < 0,70 atau ≥ 40% kata asing. Policy `document`: skor ≥ 0,60 dan selisih ≥ 0,15 | sudah |
 
@@ -76,12 +80,12 @@ Kode tidak harus mengikuti bentuk kode ML yang sudah ada. Yang wajib diikuti han
 |---|---|---|
 | **A** `/classify` | `scratch_api.py`, `classify_logic.py`, auth, 2 policy, tes | ✅ Selesai |
 | **B** `/extract` | B1 jumlah ✅, B2 periode ✅ (77 tes), B3 produk ✅, B4 pemesan ✅, B5 gabung ✅, B6 endpoint ✅ (kode + tes jadi; **kontrak menunggu konfirmasi FS**) | ✅ Kode selesai |
-| **C** `/ask` | Jawaban grounded | Belum |
+| **C** `/ask` | Jawaban grounded: validasi angka, retry sekali, template, 429/504/502 (kode + tes jadi, 109 tes baru; **belum dicoba dengan LLM sungguhan, kontrak menunggu FS**) | ✅ Kode selesai |
 | **D** `/explain` | Penjelasan perkiraan | Belum |
 | **E** `/insight` | Ringkasan pola | Belum |
 | **F** `/forecast` | Bungkus model DS | Belum |
 
-`pytest -q` terakhir: 181 passed. **Belum ada commit untuk Tahap A dan B.** Commit dulu sebelum lanjut, supaya kalau ada yang rusak bisa kembali.
+`pytest -q` terakhir: 290 passed. **Belum ada commit untuk Tahap A dan B.** Commit dulu sebelum lanjut, supaya kalau ada yang rusak bisa kembali.
 
 ---
 

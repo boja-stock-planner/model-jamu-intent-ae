@@ -1,12 +1,16 @@
+import json
 import os
 import secrets
 from datetime import date
-from typing import Literal
+from typing import Any, Literal
 
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Header, HTTPException
-from pydantic import BaseModel, ConfigDict, Field
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from ask_llm import AiError, AiQuotaError, AiTimeoutError, call_llm, llm_disabled
+from ask_logic import answer_question
 from classify_logic import build_classify_result, build_document_result
 from extraction import extract
 from llm_fallback import classify_with_llm
@@ -143,3 +147,95 @@ class ExtractResponse(BaseModel):
 @app.post("/extract", dependencies=[Depends(check_token)], response_model=ExtractResponse)
 def extract_entities(request: ExtractRequest):
   return extract(request.text, request.today, request.master.model_dump())
+
+
+
+# ---------------------------------------------------------------------------
+# POST /ask  (contract: docs/rencana-teknis.md A.10 and A.14)
+# Express already classified the question and fetched the data, so FastAPI only
+# writes the sentences (LLM), checks every number against the konteks, and falls
+# back to a template. The question and konteks are never logged.
+# ---------------------------------------------------------------------------
+
+MAX_KONTEKS_CHARS = 20_000  # a runaway konteks costs tokens and money
+
+
+def find_recipe_keys(value):
+  """Keys with "resep" anywhere in the konteks. Recipes never go to the LLM (project rule 2)."""
+  if isinstance(value, dict):
+    found = [key for key in value if "resep" in str(key).lower()]
+    for item in value.values():
+      found += find_recipe_keys(item)
+    return found
+  if isinstance(value, list):
+    return [key for item in value for key in find_recipe_keys(item)]
+  return []
+
+
+class AskRequest(BaseModel):
+  model_config = ConfigDict(
+    str_strip_whitespace=True,
+    json_schema_extra={"examples": [{
+      "pertanyaan": "Kenapa Rempah Pagi harus dibuat 2.500?",
+      "halaman": "beranda",
+      "intent": "data_produksi",
+      "skor": 0.93,
+      "konteks": {"saran": [{"produk": "Rempah Pagi", "buat": 2500, "satuan": "sachet", "stok": 800}]},
+    }]},
+  )
+  pertanyaan: str = Field(min_length=1, max_length=500)
+  halaman: str | None = Field(default=None, max_length=50)
+  intent: Literal["data_produksi", "data_perkiraan", "data_bisnis", "cara_sop", "data_resep", "luar"] = Field(
+    description="Hasil /classify. Tidak diklasifikasi ulang di sini")
+  skor: float | None = Field(default=None, ge=0, le=1, description="Skor dari /classify, hanya dikembalikan apa adanya")
+  konteks: dict[str, Any] = Field(default_factory=dict, description="Hanya field untuk intent ini (rencana-teknis 6.2c)")
+
+  @field_validator("konteks")
+  @classmethod
+  def check_konteks(cls, value):
+    if find_recipe_keys(value):
+      raise ValueError("konteks tidak boleh memuat resep")
+    if len(json.dumps(value, ensure_ascii=False)) > MAX_KONTEKS_CHARS:
+      raise ValueError(f"konteks lebih dari {MAX_KONTEKS_CHARS} karakter")
+    return value
+
+
+class AskResponse(BaseModel):
+  intent: str
+  skor: float | None
+  jawaban: str
+  sumber: list[str]
+  status: Literal["ok", "template", "ditolak"]
+  model: str | None
+
+
+def get_llm():
+  """Tests replace this with a fake (app.dependency_overrides). With the LLM switched off
+  in .env, /ask still works: it answers from the template."""
+  return call_llm if llm_enabled else llm_disabled
+
+
+@app.post(
+  "/ask",
+  dependencies=[Depends(check_token)],
+  response_model=AskResponse,
+  responses={
+    429: {"description": "Kuota LLM habis", "content": {"application/json": {"example": {"error": {"code": "AI_QUOTA"}}}}},
+    502: {"description": "LLM gagal dan tidak ada data untuk template", "content": {"application/json": {"example": {"error": {"code": "AI_ERROR"}}}}},
+    504: {"description": "LLM terlalu lama dan tidak ada data untuk template", "content": {"application/json": {"example": {"error": {"code": "AI_TIMEOUT"}}}}},
+  },
+)
+def ask(request: AskRequest, llm=Depends(get_llm)):
+  if request.intent == "data_resep":
+    # Recipes are answered by Express from the database. Reaching here is a contract bug.
+    raise HTTPException(status_code=422, detail="data_resep dijawab Express, tidak lewat /ask")
+
+  try:
+    return answer_question(
+      request.pertanyaan, request.halaman, request.intent, request.konteks, llm, skor=request.skor)
+  except AiQuotaError:
+    return JSONResponse(status_code=429, content={"error": {"code": "AI_QUOTA"}})
+  except AiTimeoutError:
+    return JSONResponse(status_code=504, content={"error": {"code": "AI_TIMEOUT"}})
+  except AiError:
+    return JSONResponse(status_code=502, content={"error": {"code": "AI_ERROR"}})

@@ -1152,8 +1152,19 @@ GET /catatan?bagian=Pesanan&page=1
 | `GET /health` | – | `{ "ok": true, "modelForecast": "holt-v3", "modelIntent": "tfidf-logreg-v2" }` | – |
 | `POST /forecast` | §5.4 | §5.4 | `422` data kosong · `500` |
 | `POST /classify` | `{ "text" }` | `{ "intent", "skor", "model" }` | `422` text kosong |
-| `POST /ask` | A.10 | A.10 | `429 AI_QUOTA` · `504 AI_TIMEOUT` |
+| `POST /ask` | A.10 + `skor` opsional (di bawah) | A.10 | `429 AI_QUOTA` · `504 AI_TIMEOUT` · `502 AI_ERROR` · `422` |
 | `POST /extract` | `{ "text", "today", "master" }` (di bawah) | `{ "produk", "pemesan", "periode", "jumlah", "ambigu" }` (di bawah) | `401` · `422` teks kosong/>500 huruf, `today` bukan tanggal, master salah bentuk |
+
+**`POST /ask`: yang AE tambahkan ke A.10** (usul, menunggu konfirmasi FS):
+
+- Request boleh memuat `skor` (angka dari `/classify`, 0–1). AE tidak mengklasifikasi ulang; `skor` hanya dikembalikan apa adanya di response (`null` bila tidak dikirim), supaya bentuk response tetap sama dengan A.10.
+- `intent: "luar"` → `200`, `status: "ditolak"`, teks tolak tetap dari A.10, `model: null`, tanpa memanggil LLM.
+- `intent: "data_resep"` → `422`. Resep dijawab Express dan tidak pernah sampai ke AE. `konteks` yang memuat kunci berisi "resep" juga `422`. `pertanyaan` 1–500 huruf, `halaman` maks 50 huruf, `konteks` maks 20.000 karakter.
+- `status`: `"ok"` (kalimat dari LLM, semua angkanya ada di `konteks`) · `"template"` (jawaban dari data `konteks`, `model: "template"`) · `"ditolak"`.
+- `sumber` disusun kode dari kunci `konteks` yang ada isinya (`saran` → `saran-produksi`, `ringkasan` → `laporan`, dst.; untuk `cara_sop` judul potongan), bukan ditulis LLM.
+- Angka di jawaban LLM dicek terhadap `konteks`. Ada angka asing → minta ulang satu kali → masih ada → `status: "template"`.
+- LLM gagal atau lambat dan `konteks` ada isinya → tetap `200` `status: "template"`. `konteks` kosong → `504 AI_TIMEOUT` (lambat) atau **`502 AI_ERROR`** (gagal lain; kode baru). Kuota habis → selalu `429 AI_QUOTA`, Express yang memutuskan memakai template.
+- Isi di dalam tiap field `konteks` ditentukan Express (JSON endpoint yang sudah ada). Template saat ini membacanya secara generik ("label: nilai"); bentuk per intent menunggu kesepakatan di Tahap K.
 
 **`POST /extract`** (usul AE, menunggu konfirmasi FS: lihat 5 pertanyaan di `ae/jamu-intent/docs/spec-ae.md` Tahap B). Header `X-Internal-Key`. Teks hanya di body, tidak masuk log.
 

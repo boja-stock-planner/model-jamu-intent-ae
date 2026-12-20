@@ -93,8 +93,13 @@ class LlmResult:
     provider: str
 
 
-# Order = priority. A provider without a key in .env is skipped automatically.
-PROVIDERS = [
+def default_gemini_model():
+  """Model name lives in env so a retired model can be swapped without a code change."""
+  return os.getenv("GEMINI_MODEL") or "gemini-2.5-flash"
+
+
+# A provider without a key in .env is skipped automatically.
+ALL_PROVIDERS = [
     Provider(
         name="router-glm",
         base_url="https://router.ariaseta.com/v1",
@@ -103,12 +108,37 @@ PROVIDERS = [
         extra_args={"reasoning_effort": "low"},
     ),
     Provider(
+        name="gemini",
+        # Google's OpenAI-compatible endpoint, so the same client code works for every provider.
+        base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
+        model=default_gemini_model(),
+        key_env="GEMINI_API_KEY",
+        extra_args={"reasoning_effort": "none"},  # no thinking tokens eating the small output cap
+    ),
+    Provider(
         name="groq",
         base_url="https://api.groq.com/openai/v1",
         model="llama-3.1-8b-instant",
         key_env="GROQ_API_KEY",
     ),
 ]
+
+
+
+DEFAULT_ORDER = "router-glm,gemini,groq"
+
+
+def order_providers(order=None):
+  """Priority from LLM_PROVIDER_ORDER, e.g. "gemini,router-glm,groq". A provider left out is off.
+  A wrong name fails at start, not at the first question."""
+  names = [name.strip() for name in (order or DEFAULT_ORDER).split(",")]
+  by_name = {provider.name: provider for provider in ALL_PROVIDERS}
+  if any(name not in by_name for name in names) or len(set(names)) != len(names):
+    raise RuntimeError(f"LLM_PROVIDER_ORDER must list unique names from {sorted(by_name)}, got {order!r}")
+  return [by_name[name] for name in names]
+
+
+PROVIDERS = order_providers(os.getenv("LLM_PROVIDER_ORDER"))
 
 
 def make_client(provider):

@@ -2,7 +2,7 @@ from classify_logic import build_document_result
 from predict import Prediction
 
 
-def make_prediction(top_choices):
+def make_prediction(top_choices, unknown_word_ratio=0.0):
   # Only top_choices matters for build_document_result, so other fields get dummy values
   return Prediction(
     clean_text="dummy",
@@ -10,7 +10,7 @@ def make_prediction(top_choices):
     source="ask_user",
     provider=None,
     model_confidence=top_choices[0][1],
-    unknown_word_ratio=0.0,
+    unknown_word_ratio=unknown_word_ratio,
     top_choices=top_choices,
     probabilities={},
   )
@@ -38,3 +38,19 @@ def test_document_asks_back_when_gap_too_small():
   assert result["aksi"] == "tanya_balik"
   assert result["pilihan"] == ["data_bisnis", "data_perkiraan"]
   
+
+import pytest
+
+
+@pytest.mark.parametrize("unknown_ratio, expected_action", [
+  (0.0, "jawab"),
+  (0.39, "jawab"),
+  (0.40, "tanya_balik"),  # boundary matches UNKNOWN_WORD_LIMIT used by model_llm
+  (0.75, "tanya_balik"),
+])
+def test_document_asks_back_when_too_many_unknown_words(unknown_ratio, expected_action):
+  # Confident score and wide gap, so only the unknown-word share decides
+  prediction = make_prediction([("data_bisnis", 0.95), ("data_perkiraan", 0.02)], unknown_ratio)
+  result = build_document_result(prediction)
+  assert result["aksi"] == expected_action
+  assert (result["intent"] is None) == (expected_action == "tanya_balik")

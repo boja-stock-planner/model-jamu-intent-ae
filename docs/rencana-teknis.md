@@ -1150,11 +1150,45 @@ GET /catatan?bagian=Pesanan&page=1
 | Endpoint | Request | Response sukses | Error |
 |---|---|---|---|
 | `GET /health` | – | `{ "ok": true, "modelForecast": "holt-v3", "modelIntent": "tfidf-logreg-v2" }` | – |
-| `POST /forecast` | §5.4 | §5.4 | `422` data kosong · `500` |
+| `POST /forecast` | §5.4; `model` ∈ `auto`/`ma3`/`holt`, `horizon_hari` 1–90 (bawaan 30), ≤ 20.000 baris, `qty ≥ 0` | §5.4; produk dengan < 8 minggu data: `{ produk_id, perkiraan: null, status: "data_kurang" }` | `401` · `422` data kosong/tidak valid. Model saat ini baseline sementara AE (`/health.modelForecast` = `baseline-ma3-holt-v1`) |
 | `POST /classify` | `{ "text" }` | `{ "intent", "skor", "model" }` | `422` text kosong |
-| `POST /ask` | A.10 | A.10 | `429 AI_QUOTA` · `504 AI_TIMEOUT` |
+| `POST /ask` | A.10 + `skor` opsional (di bawah) | A.10 | `429 AI_QUOTA` · `504 AI_TIMEOUT` · `502 AI_ERROR` · `422` |
+| `POST /explain` | `{ produk, perkiraan, bawah, atas, mae?, tren?: {arah, persen?, label?}, faktor?: string[≤10] }` (usul AE) | `{ penjelasan, sumber: ["perkiraan"], status: "ok"\|"template" }` | `401` · `429 AI_QUOTA` · `422` (angka negatif, `bawah ≤ perkiraan ≤ atas` dilanggar, field asing). LLM lambat atau gagal tetap `200` `template`: tidak ada 502/504 |
+| `POST /insight` | `{ today, agregat: [{ minggu, produkId, nama?, qty }] }` (usul AE; ≤ 2.000 baris, satu baris per produk per minggu, **minggu tanpa pesanan dikirim `qty: 0`**) | `{ insight: [{ teks, pola, produkId, nama, angka }], status: "ok"\|"template" }`; `pola` ∈ `naik_beruntun`, `turun_beruntun`, `lonjakan`, `anjlok`; `insight: []` bila tidak ada pola | `401` · `429 AI_QUOTA` · `422` (qty negatif, minggu dobel, field asing). LLM gagal tetap `200` `template` |
+| `POST /extract` | `{ "text", "today", "master" }` (di bawah) | `{ "produk", "pemesan", "periode", "jumlah", "ambigu" }` (di bawah) | `401` · `422` teks kosong/>500 huruf, `today` bukan tanggal, master salah bentuk |
+
+**`POST /ask`: yang AE tambahkan ke A.10** (usul, menunggu konfirmasi FS):
+
+- Request boleh memuat `skor` (angka dari `/classify`, 0–1). AE tidak mengklasifikasi ulang; `skor` hanya dikembalikan apa adanya di response (`null` bila tidak dikirim), supaya bentuk response tetap sama dengan A.10.
+- `intent: "luar"` → `200`, `status: "ditolak"`, teks tolak tetap dari A.10, `model: null`, tanpa memanggil LLM.
+- `intent: "data_resep"` → `422`. Resep dijawab Express dan tidak pernah sampai ke AE. `konteks` yang memuat kunci berisi "resep" juga `422`. `pertanyaan` 1–500 huruf, `halaman` maks 50 huruf, `konteks` maks 20.000 karakter.
+- `status`: `"ok"` (kalimat dari LLM, semua angkanya ada di `konteks`) · `"template"` (jawaban dari data `konteks`, `model: "template"`) · `"ditolak"`.
+- `sumber` disusun kode dari kunci `konteks` yang ada isinya (`saran` → `saran-produksi`, `ringkasan` → `laporan`, dst.; untuk `cara_sop` judul potongan), bukan ditulis LLM.
+- Angka di jawaban LLM dicek terhadap `konteks`. Ada angka asing → minta ulang satu kali → masih ada → `status: "template"`.
+- LLM gagal atau lambat dan `konteks` ada isinya → tetap `200` `status: "template"`. `konteks` kosong → `504 AI_TIMEOUT` (lambat) atau **`502 AI_ERROR`** (gagal lain; kode baru). Kuota habis → selalu `429 AI_QUOTA`, Express yang memutuskan memakai template.
+- Isi di dalam tiap field `konteks` ditentukan Express (JSON endpoint yang sudah ada). Template saat ini membacanya secara generik ("label: nilai"); bentuk per intent menunggu kesepakatan di Tahap K.
+
+**`POST /extract`** (usul AE, menunggu konfirmasi FS: lihat 5 pertanyaan di `ae/jamu-intent/docs/spec-ae.md` Tahap B). Header `X-Internal-Key`. Teks hanya di body, tidak masuk log.
+
+```http
+POST /extract
+{ "text": "pesanan pak joko kunyit asam 40 bks bulan lalu", "today": "2026-12-20",
+  "master": { "produk":  [{ "id": "KA", "nama": "Kunyit Asam", "alias": ["ka"] }],
+              "pemesan": [{ "id": "P3", "nama": "Pak Joko", "area": "Solo" }] } }   // master dari Express, tanpa resep
+→ 200 { "produk":  [{ "id": "KA", "nama": "Kunyit Asam" }],
+        "pemesan": [{ "id": "P3", "nama": "Pak Joko" }],
+        "periode": [{ "mulai": "2026-11-01", "selesai": "2026-11-30", "label": "bulan lalu" }],
+        "jumlah":  [{ "nilai": 40, "satuan": "bungkus" }],
+        "ambigu":  [] }
+→ 200 (nama bisa dua produk) { "produk": [], ..., "ambigu": [{ "jenis": "produk", "kandidat": ["JM", "JH"] }] }
+→ 422 { "detail": [...] }
+```
+
+`produk`, `pemesan`, `periode`, `jumlah` selalu **list** (Express memakai item pertama; sisanya untuk perbandingan). Tidak menebak: yang ambigu masuk `ambigu[]` (`jenis` = `produk` | `pemesan`, `kandidat` = daftar `id`). `satuan` boleh `null`. `master` boleh kosong: periode dan jumlah tetap dikenali.
 
 Express memanggil `/health` saat start dan tiap 10 menit (sekalian membangunkan service Render).
+
+Berlaku untuk semua endpoint FastAPI (usul AE, menunggu konfirmasi FS): body maks **2 MB**, lebih dari itu `413 { "error": { "code": "PAYLOAD_TOO_LARGE" } }`. `/classify`: `text` 1–500 huruf (sama dengan batas Express), di luar itu `422`. `/health` mengembalikan `modelForecast: null` sampai `/forecast` ada. Di `APP_ENV=production`, `/docs` dan `/openapi.json` ditutup.
 
 ---
 

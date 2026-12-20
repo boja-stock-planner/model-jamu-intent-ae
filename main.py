@@ -11,13 +11,29 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from ask_llm import AiError, AiQuotaError, AiTimeoutError, call_llm, llm_disabled
 from ask_logic import answer_question
+from body_limit import BodyLimitMiddleware
 from classify_logic import build_classify_result, build_document_result
 from extraction import extract
 from llm_fallback import classify_with_llm
 from predict import IntentPredictor
 
-app = FastAPI()
+# Read .env before anything reads the environment
 load_dotenv()
+
+VALID_APP_ENVS = ("development", "production")
+app_env = os.getenv("APP_ENV", "development").strip().lower()
+if app_env not in VALID_APP_ENVS:
+  raise RuntimeError(f"APP_ENV '{app_env}' is not valid. Use one of: {', '.join(VALID_APP_ENVS)}")
+
+MAX_BODY_BYTES = 2 * 1024 * 1024  # a chat is at most 500 characters, so 2 MB is already generous
+MODEL_INTENT_NAME = "svm-calibrated-v1"  # SVM + CalibratedClassifierCV, shown by /health
+
+if app_env == "production":
+  # No Swagger and no openapi.json on the public internet
+  app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+else:
+  app = FastAPI()
+app.add_middleware(BodyLimitMiddleware, max_bytes=MAX_BODY_BYTES)
 
 if not os.getenv("INTERNAL_API_KEY"):
   raise RuntimeError("INTERNAL_API_KEY not set in environment variables")
@@ -47,7 +63,7 @@ intent_predictor = IntentPredictor(llm_classifier=llm_classifier)
 
 class ClassifyRequest(BaseModel):
   model_config = ConfigDict(str_strip_whitespace=True)
-  text: str = Field(min_length=1, max_length=1000, description="Teks untuk mengklasifikasikan intent")
+  text: str = Field(min_length=1, max_length=500, description="Teks untuk mengklasifikasikan intent")
 
 def check_token(x_internal_key: str | None = Header(default=None)):
   expected = os.getenv("INTERNAL_API_KEY")
@@ -64,7 +80,9 @@ def check_token(x_internal_key: str | None = Header(default=None)):
 
 @app.get("/health")
 def health_check():
-  return {"status": "ok"}
+  # Shape from rencana-teknis A.14. Express calls this at start and every 10 minutes,
+  # which also wakes the service up on Render. modelForecast is null until Tahap F.
+  return {"ok": True, "modelIntent": MODEL_INTENT_NAME, "modelForecast": None}
 
 @app.post("/classify", dependencies=[Depends(check_token)])
 def classify(request: ClassifyRequest):

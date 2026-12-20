@@ -1,13 +1,13 @@
 import os
 
-# Same setup as test_api.py: these must be set BEFORE importing scratch_api.
+# Same setup as test_api.py: these must be set BEFORE importing main.
 os.environ["INTERNAL_API_KEY"] = "test-key-only-for-pytest"
 os.environ["CLASSIFY_POLICY"] = "model_llm"
 os.environ["LLM_FALLBACK_ENABLED"] = "false"
 
 from fastapi.testclient import TestClient
 
-from scratch_api import app
+from main import app
 
 client = TestClient(app)
 

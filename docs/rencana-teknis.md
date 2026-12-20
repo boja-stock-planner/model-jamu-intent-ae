@@ -1186,6 +1186,8 @@ POST /extract
 
 Express memanggil `/health` saat start dan tiap 10 menit (sekalian membangunkan service Render).
 
+Berlaku untuk semua endpoint FastAPI (usul AE, menunggu konfirmasi FS): body maks **2 MB**, lebih dari itu `413 { "error": { "code": "PAYLOAD_TOO_LARGE" } }`. `/classify`: `text` 1–500 huruf (sama dengan batas Express), di luar itu `422`. `/health` mengembalikan `modelForecast: null` sampai `/forecast` ada. Di `APP_ENV=production`, `/docs` dan `/openapi.json` ditutup.
+
 ---
 
 ## Lampiran B. Integrasi ongkir & cek resi

@@ -1,6 +1,6 @@
 import os
 
-# Same setup as test_api.py: these must be set BEFORE importing scratch_api.
+# Same setup as test_api.py: these must be set BEFORE importing main.
 os.environ["INTERNAL_API_KEY"] = "test-key-only-for-pytest"
 os.environ["CLASSIFY_POLICY"] = "model_llm"
 os.environ["LLM_FALLBACK_ENABLED"] = "false"  # tests must never call the real LLM
@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from ask_llm import AiError, AiQuotaError, AiTimeoutError, LlmAnswer
-from scratch_api import app, get_llm
+from main import app, get_llm
 
 client = TestClient(app)
 HEADERS = {"X-Internal-Key": "test-key-only-for-pytest"}

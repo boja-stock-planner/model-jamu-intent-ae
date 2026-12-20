@@ -1,6 +1,6 @@
 import os
 
-# These must be set BEFORE importing scratch_api, because it reads them at import time.
+# These must be set BEFORE importing main, because it reads them at import time.
 # load_dotenv() does not override variables that are already set, so these win over .env.
 os.environ["INTERNAL_API_KEY"] = "test-key-only-for-pytest"
 os.environ["CLASSIFY_POLICY"] = "model_llm"
@@ -8,7 +8,7 @@ os.environ["LLM_FALLBACK_ENABLED"] = "false"  # tests must never call the real L
 
 from fastapi.testclient import TestClient
 
-from scratch_api import app
+from main import app
 
 client = TestClient(app)
 
@@ -16,10 +16,25 @@ GOOD_HEADERS = {"X-Internal-Key": "test-key-only-for-pytest"}
 VALID_INTENTS = {"data_produksi", "data_bisnis", "data_perkiraan", "data_resep", "cara_sop", "luar"}
 
 
-def test_health_is_open_without_key():
+def test_health_is_open_without_key_and_matches_a14():
   response = client.get("/health")
   assert response.status_code == 200
-  assert response.json() == {"status": "ok"}
+  # modelForecast stays null until Tahap F (the forecast wrapper) exists
+  assert response.json() == {"ok": True, "modelIntent": "svm-calibrated-v1", "modelForecast": None}
+
+
+def test_classify_text_is_limited_to_500_characters_like_express():
+  too_long = client.post("/classify", json={"text": "a" * 501}, headers=GOOD_HEADERS)
+  assert too_long.status_code == 422
+  just_right = client.post("/classify", json={"text": "omzet " * 80 + "x"}, headers=GOOD_HEADERS)  # 481 characters
+  assert just_right.status_code == 200
+
+
+def test_body_over_2_mb_is_413_before_anything_else():
+  big = '{"text": "' + "a" * (2 * 1024 * 1024) + '"}'
+  response = client.post("/classify", content=big, headers={**GOOD_HEADERS, "Content-Type": "application/json"})
+  assert response.status_code == 413
+  assert response.json() == {"error": {"code": "PAYLOAD_TOO_LARGE"}}
 
 
 def test_classify_without_key_is_401():

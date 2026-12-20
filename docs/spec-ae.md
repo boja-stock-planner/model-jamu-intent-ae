@@ -84,8 +84,9 @@ Kode tidak harus mengikuti bentuk kode ML yang sudah ada. Yang wajib diikuti han
 | **D** `/explain` | Penjelasan perkiraan | Belum |
 | **E** `/insight` | Ringkasan pola | Belum |
 | **F** `/forecast` | Bungkus model DS | Belum |
+| **G** Rapi dan siap deploy | `main.py` (ganti `scratch_api.py`), `/health` sesuai A.14, batas body 2 MB dan teks 500, `APP_ENV`, README. **Uji ujung ke ujung dengan FS belum** (repo FS tidak ada di sesi ini); deploy dan secret produksi dikerjakan manusia | ✅ Kode selesai |
 
-`pytest -q` terakhir: 290 passed. **Belum ada commit untuk Tahap A dan B.** Commit dulu sebelum lanjut, supaya kalau ada yang rusak bisa kembali.
+`pytest -q` terakhir: 304 passed. **Belum ada commit untuk Tahap A dan B.** Commit dulu sebelum lanjut, supaya kalau ada yang rusak bisa kembali.
 
 ---
 

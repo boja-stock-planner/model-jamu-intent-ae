@@ -37,3 +37,22 @@ def parse_quantity(text):
   # Multiplier words scale the number; unit words leave it as it is
   word = match.group("word").lower()
   return number * MULTIPLIER_WORDS.get(word, 1)
+
+# After "3 ribu" a unit word may follow: "3 ribu sachet" is 3000 sachet.
+UNIT_AFTER_MULTIPLIER = re.compile(r"\s*(?P<unit>" + "|".join(sorted(UNIT_ALIASES, key=len, reverse=True)) + r")\b", re.IGNORECASE)
+
+
+def find_quantities(text):
+  """Every quantity in the text, in order: [{"nilai": 1500, "satuan": "sachet" or None}]."""
+  found = []
+  for match in QUANTITY_PATTERN.finditer(text):
+    number = int(match.group("number").replace(".", ""))
+    word = match.group("word").lower()
+
+    if word in MULTIPLIER_WORDS:
+      unit_match = UNIT_AFTER_MULTIPLIER.match(text, match.end())
+      unit = UNIT_ALIASES[unit_match.group("unit").lower()] if unit_match else None
+      found.append({"nilai": number * MULTIPLIER_WORDS[word], "satuan": unit})
+    else:
+      found.append({"nilai": number, "satuan": UNIT_ALIASES[word]})
+  return found

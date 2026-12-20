@@ -31,6 +31,11 @@ Kode tidak harus mengikuti bentuk kode ML yang sudah ada. Yang wajib diikuti han
 | Penyedia LLM | **GLM** (lewat router) sebagai utama, Groq sebagai cadangan, timeout 8 detik. Rencana teknis §6.1 yang menyebut Gemini perlu disesuaikan | 20 Des 2026 |
 | Pemilik pengenalan entitas | **AE**, lewat `POST /extract`. Express memanggil `/extract`, tidak membuat ulang logikanya. Mengubah §6.2c dan spec FS task A2 | 20 Des 2026 (usul, konfirmasi ke FS) |
 | Model intent | SVM + `CalibratedClassifierCV`, `scikit-learn==1.6.1` dipin | sudah |
+| Fuzzy produk/pemesan (B3–B4) | Spec bilang jarak ≤ 2 untuk kata ≥ 5 huruf. Dipakai **1 untuk 5–6 huruf, 2 untuk ≥ 7 huruf**, karena "pusing" berjarak 2 dari "puyang". Kata ≤ 4 huruf tidak pernah diperbaiki | 20 Des 2026 (keputusan AE) |
+| Satu kata dari nama panjang (B3–B4) | "kencur" → Beras Kencur, "puyang" → Cabe Puyang bila hanya satu produk yang punya kata itu. Dua produk berbagi kata ("jahe") → `ambigu`. Kata umum (`asam`, `merah`, `hangat`, `bu`, `toko`) tidak pernah berdiri sendiri | 20 Des 2026 (keputusan AE) |
+| Nama pemesan kembar (B4) | Area di teks menentukan pilihan; tanpa area atau area bukan milik mereka → `ambigu` | 20 Des 2026 (keputusan AE) |
+| Bentuk `/extract` (B5–B6) | Usul bawaan dipakai karena FS belum menjawab: `jumlah` dan `periode` berupa list, `ambigu: [{jenis, kandidat[id]}]`, `label` periode ikut dikirim. **Belum dikonfirmasi FS** | 20 Des 2026 (usul) |
+| Batas yang diketahui (B3–B4) | "kunyit" sendiri bisa bahan atau produk; dibaca sebagai produk bila unik. Nama pemesan yang mirip kata biasa ("Toko Sehat") bisa salah cocok. "jahe merah" vs "jahe hangat" bergantung pada master dari FS | 20 Des 2026 |
 | Ambang | Fallback LLM bila skor < 0,70 atau ≥ 40% kata asing. Policy `document`: skor ≥ 0,60 dan selisih ≥ 0,15 | sudah |
 
 ## Konvensi kode
@@ -70,13 +75,13 @@ Kode tidak harus mengikuti bentuk kode ML yang sudah ada. Yang wajib diikuti han
 | Tahap | Isi | Status |
 |---|---|---|
 | **A** `/classify` | `scratch_api.py`, `classify_logic.py`, auth, 2 policy, tes | ✅ Selesai |
-| **B** `/extract` | B1 jumlah ✅, B2 periode ✅ (77 tes), B3–B6 belum | 🔄 Jalan |
+| **B** `/extract` | B1 jumlah ✅, B2 periode ✅ (77 tes), B3 produk ✅, B4 pemesan ✅, B5 gabung ✅, B6 endpoint ✅ (kode + tes jadi; **kontrak menunggu konfirmasi FS**) | ✅ Kode selesai |
 | **C** `/ask` | Jawaban grounded | Belum |
 | **D** `/explain` | Penjelasan perkiraan | Belum |
 | **E** `/insight` | Ringkasan pola | Belum |
 | **F** `/forecast` | Bungkus model DS | Belum |
 
-`pytest -q` terakhir: 108 passed. **Belum ada commit untuk Tahap A dan B.** Commit dulu sebelum lanjut, supaya kalau ada yang rusak bisa kembali.
+`pytest -q` terakhir: 181 passed. **Belum ada commit untuk Tahap A dan B.** Commit dulu sebelum lanjut, supaya kalau ada yang rusak bisa kembali.
 
 ---
 

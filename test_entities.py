@@ -28,3 +28,21 @@ from entities import parse_quantity
 ])
 def test_parse_quantity(text, expected):
   assert parse_quantity(text) == expected
+
+from entities import find_quantities
+
+
+@pytest.mark.parametrize("text, expected", [
+  ("stok 1.500 sachet cukup?", [{"nilai": 1500, "satuan": "sachet"}]),
+  ("pesan 3rb sachet", [{"nilai": 3000, "satuan": "sachet"}]),
+  ("pesan 3 ribu", [{"nilai": 3000, "satuan": None}]),
+  ("kunyit 15 kilo dan 40 bks", [{"nilai": 15, "satuan": "kg"}, {"nilai": 40, "satuan": "bungkus"}]),
+  ("pesan 2 jt pcs", [{"nilai": 2_000_000, "satuan": "pcs"}]),
+  # Must NOT match
+  ("20 botol jahe", []),
+  ("omzet 3 bulan lalu", []),
+  ("20kgx", []),
+  ("", []),
+])
+def test_find_quantities(text, expected):
+  assert find_quantities(text) == expected

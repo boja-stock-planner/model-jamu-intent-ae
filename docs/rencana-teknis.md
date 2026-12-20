@@ -1153,6 +1153,25 @@ GET /catatan?bagian=Pesanan&page=1
 | `POST /forecast` | §5.4 | §5.4 | `422` data kosong · `500` |
 | `POST /classify` | `{ "text" }` | `{ "intent", "skor", "model" }` | `422` text kosong |
 | `POST /ask` | A.10 | A.10 | `429 AI_QUOTA` · `504 AI_TIMEOUT` |
+| `POST /extract` | `{ "text", "today", "master" }` (di bawah) | `{ "produk", "pemesan", "periode", "jumlah", "ambigu" }` (di bawah) | `401` · `422` teks kosong/>500 huruf, `today` bukan tanggal, master salah bentuk |
+
+**`POST /extract`** (usul AE, menunggu konfirmasi FS: lihat 5 pertanyaan di `ae/jamu-intent/docs/spec-ae.md` Tahap B). Header `X-Internal-Key`. Teks hanya di body, tidak masuk log.
+
+```http
+POST /extract
+{ "text": "pesanan pak joko kunyit asam 40 bks bulan lalu", "today": "2026-12-20",
+  "master": { "produk":  [{ "id": "KA", "nama": "Kunyit Asam", "alias": ["ka"] }],
+              "pemesan": [{ "id": "P3", "nama": "Pak Joko", "area": "Solo" }] } }   // master dari Express, tanpa resep
+→ 200 { "produk":  [{ "id": "KA", "nama": "Kunyit Asam" }],
+        "pemesan": [{ "id": "P3", "nama": "Pak Joko" }],
+        "periode": [{ "mulai": "2026-11-01", "selesai": "2026-11-30", "label": "bulan lalu" }],
+        "jumlah":  [{ "nilai": 40, "satuan": "bungkus" }],
+        "ambigu":  [] }
+→ 200 (nama bisa dua produk) { "produk": [], ..., "ambigu": [{ "jenis": "produk", "kandidat": ["JM", "JH"] }] }
+→ 422 { "detail": [...] }
+```
+
+`produk`, `pemesan`, `periode`, `jumlah` selalu **list** (Express memakai item pertama; sisanya untuk perbandingan). Tidak menebak: yang ambigu masuk `ambigu[]` (`jenis` = `produk` | `pemesan`, `kandidat` = daftar `id`). `satuan` boleh `null`. `master` boleh kosong: periode dan jumlah tetap dikenali.
 
 Express memanggil `/health` saat start dan tiap 10 menit (sekalian membangunkan service Render).
 

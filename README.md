@@ -18,6 +18,47 @@ Contoh request dan response tiap endpoint ada di Swagger (`/docs`, hanya di mode
 
 Bagian pertama README ini (Masalah sampai Keterbatasan) menjelaskan model intent. Cara menjalankan layanan ada setelahnya.
 
+## Kesesuaian dengan checklist Asah (jalur Gen AI)
+
+Dicocokkan dengan `docs/checklist_umkm_asah_terstruktur.csv`. Status: **Selesai** (ada dan bisa dicek), **Sebagian** (ada, tapi ada batasan yang ditulis), **Menunggu** (bergantung orang lain atau deploy).
+
+| Butir checklist | Status | Di mana |
+|---|---|---|
+| **Main:** permasalahan dijelaskan di README | Selesai | Bagian Masalah |
+| **Main:** model disesuaikan dengan data dari tim DS | Selesai | Bagian Data (`intent_dataset.csv`, 3.015 kalimat) |
+| **Main:** preprocessing sebelum masuk model | Selesai | Bagian Preprocessing |
+| **Main:** sumber data, library, dan API dicantumkan | Selesai | Bagian Sumber dan teknologi |
+| **Main:** fitur generatif dengan API model proprietary | Sebagian | `/ask`, `/explain`, `/insight` lewat GLM (router) dan Gemini; belum diuji dengan key asli |
+| **Main:** perbandingan minimal 2 model, tabel dan alasan | Selesai | Bagian Model dan perbandingan (3 model) |
+| **Main:** REST API FastAPI diakses online oleh backend | Menunggu | Kode siap; alamat online dan uji dengan Express menunggu deploy |
+| **Side:** keseimbangan kelas diperiksa dan ditangani | Selesai | Bagian Data (`data_resep` paling sedikit, `class_weight="balanced"`) |
+| **Side:** peningkatan kinerja dan pengaruhnya | Selesai | Bagian Tuning dan hasilnya (tidak ada kandidat yang lolos, hasilnya ditulis) |
+| **Side:** uji dengan data uji tersisih dan F1 | Selesai | Bagian Model dan perbandingan (F1 makro dan per kelas) |
+| **Side:** model tambahan (mis. sentimen) | Tidak dikerjakan | Di luar cakupan AE |
+| **Side:** RAG (generation, embedding, vector database) | Sebagian | Ada RAG panduan, tetapi memakai TF-IDF, bukan embedding dan vector database (alasan di bagian Panduan) |
+| **Side:** model intent minimal 4 kelas untuk mengarahkan alur | Selesai | 6 intent, rute per intent di `/ask` |
+| **Side:** prompt terstruktur (template, few-shot) | Selesai | `prompts.py` |
+| **Side:** menolak di luar konteks, uji minimal 10 pertanyaan | Selesai | Bagian Uji pertanyaan di luar konteks (26 pertanyaan) |
+| **Side:** kontrak API disepakati dengan FS | Menunggu | Usulan di `docs/rencana-teknis.md` A.14; jawaban FS di `docs/pertanyaan-untuk-tim.md` |
+| **Side:** input tidak valid, API lambat atau kuota habis | Selesai | 422 tanpa echo input, 429, 504/502, jawaban template; diuji dengan LLM palsu |
+| **Side:** kanal Telegram atau WhatsApp | Sebagian | Bot Telegram ada; jalur Express `/bot/*` belum ada |
+| **Side:** dokumentasi API yang bisa dicoba (Swagger) | Selesai | `/docs` (bagian Deploy menjelaskan mode development) |
+
+## Sumber dan teknologi yang dipakai
+
+| Item | Dipakai untuk | Asal |
+|---|---|---|
+| `data/intent_dataset.csv` | Melatih dan menguji model intent | Sintetis: GPT, ditulis tim, augmentasi (kolom `sumber`) |
+| `data/dummy_bulanan.csv` | Perbandingan perkiraan bulanan | Sintetis, dibuat `forecast_bulanan.py`, berlabel DUMMY |
+| Kamus slang, daftar kata valid, stopword | Preprocessing | Disusun tim dengan bantuan AI generatif dari sumber terbuka (rincian di notebook) |
+| scikit-learn 1.6.1, pandas, joblib | TF-IDF, SVM, Logistic Regression, Naive Bayes, evaluasi | Library sumber terbuka (`requirements.txt`) |
+| RapidFuzz | Pencocokan nama yang salah ketik | Library sumber terbuka |
+| FastAPI, Pydantic, uvicorn, httpx | Layanan REST dan Swagger | Library sumber terbuka |
+| GLM (router.ariaseta.com), Gemini, Groq (Llama 3.1) | Merangkai kalimat jawaban dan cadangan klasifikasi | API pihak ketiga, key hanya di `.env` atau secrets hosting |
+| Project Plan Asah (tim A26-CS232) | Aturan jawaban, daftar tugas, draf dua dokumen panduan | Dokumen tim |
+
+Tidak ada data klien, resep, nomor telepon, atau nama pelanggan asli di repo ini.
+
 ## Masalah
 
 Admin Boja bertanya lewat chat dengan bahasa sehari-hari ("brp stok kunyit asam", "omzet bulan lalu", "cara benerin nota yg salah ketik"). Sistem harus tahu **maksud** tiap pertanyaan (*intent*) sebelum mengambil data yang tepat, menolak pertanyaan yang tidak ada hubungannya dengan Boja, dan tidak membiarkan LLM mengarang angka.
@@ -282,9 +323,16 @@ Deploy dan pengisian secret produksi dikerjakan manusia.
 
 ### Alamat layanan online
 
+Alamat belum ada karena layanan belum dideploy, dan alamatnya baru diketahui setelah hosting (mis. Hugging Face Spaces atau Render) membuatkannya. Urutannya:
+
+1. Deploy repo ini dengan start command di atas dan isi secrets di hosting.
+2. Hosting memberi alamat, misalnya `https://<nama-layanan>.hf.space`.
+3. Isi alamat itu di tabel di bawah, ganti `<alamat>`, lalu commit.
+4. Beri alamat yang sama ke FS untuk `ML_BASE_URL` di Express.
+
 | Layanan | Alamat | Status |
 |---|---|---|
-| ml-service (FastAPI, repo ini) | _diisi setelah deploy_ | belum dideploy |
+| ml-service (FastAPI, repo ini) | `<alamat>` | belum dideploy |
 | `GET /health` | `<alamat>/health` | sama |
 | Swagger | `<alamat>/docs` | lihat bagian di bawah |
 

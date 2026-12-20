@@ -137,6 +137,21 @@ Dua salah, keduanya sama: angka tanpa satuan ("jahe 300", "jahe 200 kafe rimba")
 
 `test_bisnis_perkiraan.py`: 20 pertanyaan (10 per intent) dengan nama pemesan dan kata waktu yang tidak ada di dataset, tanpa LLM, hanya model terlatih. Hasil: 19 dijawab benar, 0 ditanyakan balik, 1 salah yakin: "toko melati biasanya pesan tiap berapa hari" dibaca `data_bisnis`, padahal pertanyaan kebiasaan seperti ini seharusnya `data_perkiraan`. Dicatat sebagai `xfail`. Sampel kecil dan ditulis penulis kode, jadi 95% bukan angka akurasi sebenarnya.
 
+## Perkiraan bulanan: pembanding dua model (pengganti sementara bagian DS)
+
+Project Plan meminta perkiraan **bulanan** per jamu, minimal dua model, rolling origin, MAE, WAPE, dan MASE, serta status "Belum bisa diperkirakan" bila riwayat kurang dari 12 bulan. Model DS yang asli belum ada di repo ini, jadi AE menyiapkan `forecast_bulanan.py` agar tabelnya ada dan bisa diganti DS. Ini **tidak** dipasang di `/forecast` (endpoint itu mingguan, `forecast_baseline.py`).
+
+- **Data:** `data/dummy_bulanan.csv`, buatan generator (`python forecast_bulanan.py`), semua baris berlabel `DUMMY`. 10 produk: 8 punya 24 bulan, 2 hanya 6 bulan. Tidak ada data klien.
+- **Model:** (1) *seasonal naive*, bulan yang sama tahun lalu; (2) *Holt teredam* (α 0,4, β 0,1, φ 0,9, tetap, tidak disetel pada bulan yang dinilai).
+- **Evaluasi:** rolling origin pada 3 bulan terakhir, tiap bulan diprediksi hanya dari bulan sebelumnya (satu langkah). Dinilai 8 produk (24 bulan); 2 produk 6 bulan tampil "belum_bisa_diperkirakan" tanpa angka.
+
+| Model | MAE (sachet) | WAPE | MASE |
+|---|---|---|---|
+| Seasonal naive | 212,4 | 0,086 | 0,824 |
+| Holt teredam | 340,3 | 0,138 | 1,169 |
+
+MASE di bawah 1 berarti lebih baik daripada "sama seperti bulan lalu". **Jangan baca tabel ini sebagai bukti untuk data Boja asli.** Generator menanam pola musiman yang rapi (gelombang tahunan + derau 7%), jadi seasonal naive hampir pasti menang di sini. Pada data nyata yang pendek, hasilnya bisa terbalik: notebook DS pada 318 baris asli justru menunjukkan patokan sederhana sulit dikalahkan. Alasan pemilihan model yang sah baru bisa ditulis setelah DS menjalankan hal yang sama pada data mereka.
+
 ## Panduan (RAG) dan bukti resep tidak bocor
 
 Intent `cara_sop` dijawab dari dokumen di `panduan/`, bukan dari ingatan LLM. Tiap file `.md` wajib punya `judul` dan `jenis` di bagian atas, dan jenisnya harus salah satu dari `cara_mencoba`, `sop`, `rumus`. Saat ini isinya dua dokumen rumus (saran produksi, kebutuhan bahan) yang disalin dari rencana teknis, dan dua **draf AE** ditulis dari Project Plan (cara mencoba, SOP pencatatan harian). SOP dari notula kunjungan dan halaman "Cara mencoba" resmi **belum ada**; tim boleh menggantinya.

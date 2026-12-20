@@ -77,20 +77,21 @@ def explain_forecast(data, call_llm):
   Raises AiQuotaError only. A slow or broken LLM is not an error here because the template
   can always be built from the request itself.
   """
-  def template_result():
-    return {"penjelasan": build_explain_template(data), "sumber": SOURCES, "status": "template"}
+  def template_result(guard=False):
+    return {"penjelasan": build_explain_template(data), "sumber": SOURCES, "status": "template",
+            "template_guard": guard}
 
   messages = build_explain_messages(data)
   try:
     first = call_llm(messages)
     foreign = find_foreign_numbers(first.text, data)
     if not foreign and first.text.strip():
-      return {"penjelasan": first.text, "sumber": SOURCES, "status": "ok"}
+      return {"penjelasan": first.text, "sumber": SOURCES, "status": "ok", "template_guard": False}
 
     second = call_llm(build_retry_messages(messages, first.text, foreign))
     if not find_foreign_numbers(second.text, data) and second.text.strip():
-      return {"penjelasan": second.text, "sumber": SOURCES, "status": "ok"}
-    return template_result()
+      return {"penjelasan": second.text, "sumber": SOURCES, "status": "ok", "template_guard": False}
+    return template_result(guard=True)
   except AiQuotaError:
     raise
   except AiError:

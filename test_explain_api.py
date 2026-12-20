@@ -44,7 +44,7 @@ def test_explain_ok():
   use_llm(GOOD)
   response = client.post("/explain", json=body(), headers=HEADERS)
   assert response.status_code == 200
-  assert response.json() == {"penjelasan": GOOD, "sumber": ["perkiraan"], "status": "ok"}
+  assert response.json() == {"penjelasan": GOOD, "sumber": ["perkiraan"], "status": "ok", "template_guard": False}
 
 
 def test_explain_with_llm_switched_off_uses_template():

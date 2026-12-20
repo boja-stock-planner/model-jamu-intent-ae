@@ -106,10 +106,11 @@ def generate_insights(rows, today, call_llm):
   LLM falls back to the template, which needs nothing but the patterns."""
   patterns = find_patterns(rows, today)
   if not patterns:
-    return {"insight": [], "status": "ok"}   # nothing worth saying: no LLM call
+    return {"insight": [], "status": "ok", "template_guard": False}   # nothing worth saying: no LLM call
 
-  def template_result():
-    return {"insight": [public_insight(p, build_insight_template(p)) for p in patterns], "status": "template"}
+  def template_result(guard=False):
+    return {"insight": [public_insight(p, build_insight_template(p)) for p in patterns], "status": "template",
+            "template_guard": guard}
 
   messages = build_insight_messages(patterns)
   try:
@@ -122,8 +123,9 @@ def generate_insights(rows, today, call_llm):
       ]
       sentences, _ = check_answer(call_llm(retry).text, patterns)
     if sentences is None:
-      return template_result()
-    return {"insight": [public_insight(p, s) for p, s in zip(patterns, sentences)], "status": "ok"}
+      return template_result(guard=True)
+    return {"insight": [public_insight(p, s) for p, s in zip(patterns, sentences)], "status": "ok",
+            "template_guard": False}
   except AiQuotaError:
     raise
   except AiError:

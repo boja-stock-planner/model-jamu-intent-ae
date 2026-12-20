@@ -238,7 +238,7 @@ curl -X POST http://127.0.0.1:8000/ask \
   -d '{"pertanyaan":"Kenapa Rempah Pagi harus dibuat 2.500?","halaman":"beranda",
        "intent":"data_produksi","skor":0.93,
        "konteks":{"saran":[{"produk":"Rempah Pagi","buat":2500,"satuan":"sachet","stok":800}]}}'
-# 200 {"intent","skor","jawaban","sumber","status":"ok"|"template"|"ditolak","model"}
+# 200 {"intent","skor","jawaban","sumber","status":"ok"|"template"|"ditolak","model","template_guard"}
 ```
 
 Kode error: `401` kunci salah atau tidak ada · `413` body lebih dari 2 MB (`PAYLOAD_TOO_LARGE`) · `422` input tidak sah (teks kosong atau lebih dari 500 huruf, `data_resep` atau konteks berisi resep di `/ask`) · `429 AI_QUOTA` · `504 AI_TIMEOUT` · `502 AI_ERROR` (tiga terakhir hanya `/ask`).

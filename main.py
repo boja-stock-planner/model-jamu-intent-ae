@@ -330,13 +330,14 @@ class AskResponse(BaseModel):
   model_config = ConfigDict(json_schema_extra={"examples": [{
     "intent": "data_produksi", "skor": 0.93,
     "jawaban": "Menurut saran produksi, Rempah Pagi perlu dibuat **2.500 sachet** karena stok tinggal 800.",
-    "sumber": ["saran-produksi"], "status": "ok", "model": "glm-5.3-flash"}]})
+    "sumber": ["saran-produksi"], "status": "ok", "model": "glm-5.3-flash", "template_guard": False}]})
   intent: str
   skor: float | None
   jawaban: str
   sumber: list[str]
   status: Literal["ok", "template", "ditolak"]
   model: str | None
+  template_guard: bool = Field(default=False, description="true bila jawaban LLM dibuang karena angkanya tidak cocok dengan data, lalu diganti template")
 
 
 def get_llm():
@@ -422,10 +423,11 @@ class ExplainResponse(BaseModel):
   model_config = ConfigDict(json_schema_extra={"examples": [{
     "penjelasan": "Perkiraan Rempah Pagi **4.500 sachet**, kisaran 3.000 sampai 6.000, naik 50% dari biasanya, "
                   "antara lain karena mendekati Lebaran (+12%).",
-    "sumber": ["perkiraan"], "status": "ok"}]})
+    "sumber": ["perkiraan"], "status": "ok", "template_guard": False}]})
   penjelasan: str
   sumber: list[str]
   status: Literal["ok", "template"]
+  template_guard: bool = Field(default=False, description="true bila jawaban LLM dibuang karena angkanya tidak cocok dengan data, lalu diganti template")
 
 
 @app.post(
@@ -500,9 +502,10 @@ class InsightResponse(BaseModel):
       "teks": "Pesanan Kunyit Asam naik 3 minggu berturut-turut, dari 100 jadi 300 sachet.",
       "pola": "naik_beruntun", "produkId": "KA", "nama": "Kunyit Asam",
       "angka": {"minggu": 3, "dari": 100, "ke": 300, "persen": 200, "mingguTerakhir": "2026-12-07"}}],
-    "status": "ok"}]})
+    "status": "ok", "template_guard": False}]})
   insight: list[InsightItem]
   status: Literal["ok", "template"]
+  template_guard: bool = Field(default=False, description="true bila kalimat LLM dibuang karena angkanya tidak cocok dengan pola, lalu diganti template")
 
 
 @app.post(

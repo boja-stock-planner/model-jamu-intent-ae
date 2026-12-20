@@ -19,8 +19,11 @@ logger = logging.getLogger(__name__)
 DATA_INTENTS = ("data_produksi", "data_perkiraan", "data_bisnis", "cara_sop")
 
 
-def make_result(intent, skor, jawaban, sumber, status, model):
-  return {"intent": intent, "skor": skor, "jawaban": jawaban, "sumber": sumber, "status": status, "model": model}
+def make_result(intent, skor, jawaban, sumber, status, model, template_guard=False):
+  """template_guard is true only when the number check threw the LLM answer away,
+  not when the LLM was simply down or the question needed no LLM."""
+  return {"intent": intent, "skor": skor, "jawaban": jawaban, "sumber": sumber, "status": status,
+          "model": model, "template_guard": template_guard}
 
 
 def find_passages(search_guide, pertanyaan):
@@ -57,9 +60,9 @@ def answer_question(pertanyaan, halaman, intent, konteks, call_llm, skor=None, s
       return make_result(intent, skor, GUIDE_NOT_FOUND_TEXT, [], "template", "template")
     konteks = {"potongan": [{"judul": p["judul"], "isi": p["isi"]} for p in passages]}
 
-  def template_result():
+  def template_result(guard=False):
     jawaban, sumber = build_template_answer(intent, konteks)
-    return make_result(intent, skor, jawaban, sumber, "template", "template")
+    return make_result(intent, skor, jawaban, sumber, "template", "template", guard)
 
   def llm_result(answer):
     return make_result(intent, skor, answer.text, sources_from_konteks(konteks), "ok", answer.model)
@@ -75,7 +78,7 @@ def answer_question(pertanyaan, halaman, intent, konteks, call_llm, skor=None, s
     second = call_llm(build_retry_messages(messages, first.text, foreign))
     if not find_foreign_numbers(second.text, konteks) and second.text.strip():
       return llm_result(second)
-    return template_result()
+    return template_result(guard=True)
   except AiQuotaError:
     raise
   except AiError:

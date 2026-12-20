@@ -23,7 +23,7 @@ Cara pakai: kirim bagian untuk masing-masing tim, minta jawaban per nomor. Bila 
 | FS-13 | **Bot Telegram:** Express perlu dua endpoint untuk bot, dengan kunci terpisah `X-Bot-Key` + header `X-Telegram-Chat-Id`: `GET /bot/ringkas` → `{ ringkasan: string }` dan `POST /bot/tanya { pertanyaan }` → `{ jawaban: string }`. Express mencatat ke `ai_riwayat` dengan pelaku `telegram:<chat_id>`. Mau dibuat (MS3)? | Dibuat bila waktu cukup |
 | FS-14 | **Panduan `cara_sop`:** bila `konteks.potongan` kosong, FastAPI mencari sendiri di `panduan/` (TF-IDF). Cukup Express mengirim `konteks: {}` untuk intent `cara_sop`? Atau Express sendiri yang mau mencari? | FastAPI mencari |
 | FS-15 | **Nama endpoint:** Project Plan menyebut `/intent` dan `/parse-order`; kode kita `/classify` dan `/extract`. Keduanya sekarang bisa dipanggil (alias, sama persis). Mana yang ditulis di `contracts/` dan dipakai Express? | Pilih satu nama, alias tetap hidup |
-| FS-16 | **Penanda `template_guard`:** uji "penjaga angka" di Plan mengharapkan penanda ini. Respons `/ask`, `/explain`, `/insight` kita sudah punya `status: "template"` saat jawaban LLM diganti template. Cukup, atau UI butuh field `template_guard: true` terpisah? | `status` cukup |
+| FS-16 | **Penanda `template_guard`:** Plan memintanya untuk uji "penjaga angka". Sekarang `/ask`, `/explain`, dan `/insight` mengirim `template_guard: true` bila jawaban LLM dibuang karena angkanya tidak cocok (dan `false` pada semua kasus lain, termasuk LLM mati atau lambat). Field baru, tidak ada yang dihapus. UI perlu memakainya atau cukup `status`? | Field tambahan, boleh diabaikan |
 
 ## Untuk DS
 

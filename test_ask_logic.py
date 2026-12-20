@@ -32,7 +32,7 @@ def test_good_answer_is_returned_as_ok_with_sources_from_the_konteks():
   llm = FakeLlm(GOOD)
   result = ask(llm, skor=0.93)
   assert result == {"intent": "data_produksi", "skor": 0.93, "jawaban": GOOD,
-                    "sumber": ["saran-produksi", "pengaturan"], "status": "ok", "model": "fake-model"}
+                    "sumber": ["saran-produksi", "pengaturan"], "status": "ok", "model": "fake-model", "template_guard": False}
   assert len(llm.calls) == 1
 
 
@@ -98,7 +98,7 @@ def test_luar_is_refused_without_calling_the_llm():
   llm = FakeLlm()
   result = ask(llm, intent="luar", konteks={})
   assert result == {"intent": "luar", "skor": None, "jawaban": REFUSAL_TEXT, "sumber": [],
-                    "status": "ditolak", "model": None}
+                    "status": "ditolak", "model": None, "template_guard": False}
   assert llm.calls == []
 
 
@@ -226,3 +226,21 @@ def test_other_intents_never_search_the_guide():
   search = fake_search(GUIDE_HIT)
   answer_question("q", "beranda", "data_produksi", KONTEKS, FakeLlm(GOOD), search_guide=search)
   assert search.calls == []
+
+
+# template_guard = "the number check threw the LLM answer away". An LLM that is simply down is not that.
+@pytest.mark.parametrize("llm, guard", [
+  (lambda: FakeLlm(BAD, BAD), True),              # wrong number twice
+  (lambda: FakeLlm("  ", ""), True),              # unusable answer twice
+  (lambda: FakeLlm(BAD, GOOD), False),            # repaired by the retry
+  (lambda: FakeLlm(GOOD), False),
+  (lambda: FakeLlm(AiError("boom")), False),      # LLM down
+  (lambda: FakeLlm(AiTimeoutError("slow")), False),
+  (lambda: FakeLlm(BAD, AiError("boom")), False),  # retry failed for another reason
+], ids=["bad_twice", "empty_twice", "repaired", "good", "down", "slow", "retry_down"])
+def test_template_guard_only_when_the_number_check_rejected_the_answer(llm, guard):
+  assert ask(llm())["template_guard"] is guard
+
+
+def test_template_guard_is_false_for_a_refusal():
+  assert ask(FakeLlm(), intent="luar")["template_guard"] is False

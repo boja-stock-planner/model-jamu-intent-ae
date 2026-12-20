@@ -51,7 +51,7 @@ def test_ask_success():
   response = client.post("/ask", json=body(), headers=HEADERS)
   assert response.status_code == 200
   assert response.json() == {"intent": "data_produksi", "skor": 0.93, "jawaban": GOOD,
-                             "sumber": ["saran-produksi"], "status": "ok", "model": "fake-model"}
+                             "sumber": ["saran-produksi"], "status": "ok", "model": "fake-model", "template_guard": False}
 
 
 def test_ask_foreign_number_falls_back_to_template():

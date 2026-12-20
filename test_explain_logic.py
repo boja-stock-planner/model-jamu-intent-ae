@@ -30,7 +30,7 @@ class FakeLlm:
 def test_good_answer_is_returned_as_ok():
   llm = FakeLlm(GOOD)
   result = explain_forecast(DATA, llm)
-  assert result == {"penjelasan": GOOD, "sumber": ["perkiraan"], "status": "ok"}
+  assert result == {"penjelasan": GOOD, "sumber": ["perkiraan"], "status": "ok", "template_guard": False}
   assert len(llm.calls) == 1
 
 
@@ -93,3 +93,14 @@ def test_prompt_carries_data_but_the_system_prompt_forbids_recipes_and_new_numbe
   system = llm.calls[0][0]["content"]
   assert "DILARANG" in system and "resep" in system.lower()
   assert "4500" in llm.calls[0][-1]["content"]
+
+
+@pytest.mark.parametrize("llm, guard", [
+  (lambda: FakeLlm(BAD, BAD), True),
+  (lambda: FakeLlm(BAD, GOOD), False),
+  (lambda: FakeLlm(GOOD), False),
+  (lambda: FakeLlm(AiError("x")), False),
+  (lambda: FakeLlm(AiTimeoutError("x")), False),
+], ids=["bad_twice", "repaired", "good", "down", "slow"])
+def test_template_guard_only_when_the_number_check_rejected_the_answer(llm, guard):
+  assert explain_forecast(DATA, llm())["template_guard"] is guard

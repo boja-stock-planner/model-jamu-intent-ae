@@ -73,11 +73,11 @@ def test_insight_with_llm_off_uses_template():
 
 def test_insight_no_pattern_is_empty_list():
   response = client.post("/insight", json=body(agregat=rows("AL", [100, 101, 99, 100])), headers=HEADERS)
-  assert response.json() == {"insight": [], "status": "ok"}
+  assert response.json() == {"insight": [], "status": "ok", "template_guard": False}
 
 
 def test_insight_empty_agregat_is_fine():
-  assert client.post("/insight", json=body(agregat=[]), headers=HEADERS).json() == {"insight": [], "status": "ok"}
+  assert client.post("/insight", json=body(agregat=[]), headers=HEADERS).json() == {"insight": [], "status": "ok", "template_guard": False}
 
 
 def test_insight_quota_is_429():

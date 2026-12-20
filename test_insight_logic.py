@@ -52,7 +52,7 @@ def test_good_answer_gives_one_insight_per_pattern_in_order():
 def test_no_pattern_means_no_llm_call():
   llm = FakeLlm()
   result = run(llm, rows=series("AL", [100, 101, 99, 100], "Rempah Pagi"))
-  assert result == {"insight": [], "status": "ok"}
+  assert result == {"insight": [], "status": "ok", "template_guard": False}
   assert llm.calls == []
 
 
@@ -126,3 +126,10 @@ def test_prompt_says_the_pattern_is_already_chosen():
   system = llm.calls[0][0]["content"]
   assert "DILARANG" in system and "resep" in system.lower()
   assert "naik_beruntun" in llm.calls[0][-1]["content"]
+
+
+def test_template_guard_true_only_when_the_number_check_rejected_the_answer():
+  bad = "1. Rempah Pagi naik jadi 999 sachet.\n2. Jahe Hangat anjlok ke 100."
+  assert run(FakeLlm(bad, bad))["template_guard"] is True
+  assert run(FakeLlm(AiError("x")))["template_guard"] is False
+  assert run(FakeLlm(AiTimeoutError("x")))["template_guard"] is False

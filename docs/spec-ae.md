@@ -87,7 +87,7 @@ Kode tidak harus mengikuti bentuk kode ML yang sudah ada. Yang wajib diikuti han
 | **G** Rapi dan siap deploy | `main.py` (ganti `scratch_api.py`), `/health` sesuai A.14, batas body 2 MB dan teks 500, `APP_ENV`, README. **Uji ujung ke ujung dengan FS belum** (repo FS tidak ada di sesi ini); deploy dan secret produksi dikerjakan manusia | ✅ Kode selesai |
 | **H** README AE | Masalah, data (sintetis), preprocessing, tabel perbandingan 3 model + model terkalibrasi (F1 makro, latensi, ukuran, dari `evaluasi_model.py`), alasan SVM terkalibrasi, uji 26 pertanyaan luar konteks (`test_luar.py`), keterbatasan, cara menjalankan, contoh request/response. **Paragraf keterbatasan masih draf: tim perlu menulis ulang dengan kata sendiri** | ✅ Draf selesai |
 
-`pytest -q` terakhir: 358 passed. **Belum ada commit untuk Tahap A dan B.** Commit dulu sebelum lanjut, supaya kalau ada yang rusak bisa kembali.
+`pytest -q` terakhir: 358 passed. Tahap A sampai H sudah ter-commit di branch `claude/ae-extract-b3-b6`.
 
 ---
 

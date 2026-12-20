@@ -67,6 +67,70 @@ def numbers_in_konteks(value):
   return allowed
 
 
+# Numbers written in words ("dua ribu lima ratus") are numbers too, so they are checked the same way.
+UNIT_WORDS = {"nol": 0, "dua": 2, "tiga": 3, "empat": 4, "lima": 5, "enam": 6, "tujuh": 7,
+              "delapan": 8, "sembilan": 9, "sepuluh": 10, "sebelas": 11}
+SCALE_WORDS = {"ribu": 1000, "juta": 1000000, "miliar": 1000000000}
+# "satu" is left out on its own ("salah satu", "satu per satu"). It still counts inside a
+# longer number ("dua puluh satu") and as the "se-" of seratus, seribu, sejuta.
+WORD_PATTERN = re.compile(r"[a-z]+")
+
+
+def number_word_parts(word):
+  """The number words inside one word ("seratus" -> satu, ratus), or None if it is not one."""
+  if word in UNIT_WORDS or word in ("belas", "puluh", "ratus") or word in SCALE_WORDS or word == "satu":
+    return [word]
+  if word.startswith("se") and word[2:] in ("puluh", "ratus", "belas") + tuple(SCALE_WORDS):
+    return ["satu", word[2:]]
+  return None
+
+
+def words_value(parts):
+  """Value of a run of number words, e.g. [dua, ribu, lima, ratus] = 2500.
+  `last` is the unit just read: "lima puluh" multiplies only that 5, not what came before it."""
+  total = current = last = 0
+  for part in parts:
+    if part in UNIT_WORDS or part == "satu":
+      last = UNIT_WORDS.get(part, 1)
+      current += last
+    elif part == "belas":
+      current += 10
+      last = 0
+    elif part in ("puluh", "ratus"):
+      factor = 10 if part == "puluh" else 100
+      current = current - last + (last or 1) * factor
+      last = 0
+    else:
+      total += (current or 1) * SCALE_WORDS[part]
+      current = last = 0
+  return Decimal(total + current)
+
+
+def numbers_in_words(text):
+  """[(position, phrase, canonical value)] for every number written in words."""
+  found, run, run_start, run_end = [], [], 0, 0
+
+  def close_run():
+    parts = [part for _, _, parts_of_word in run for part in parts_of_word]
+    # A run needs a unit word. A bare "juta" after digits ("18,5 juta") belongs to those digits;
+    # a lone "satu" is left out because of "salah satu" and "satu per satu"
+    if parts and parts != ["satu"] and any(part in UNIT_WORDS or part == "satu" for part in parts):
+      found.append((run[0][0], " ".join(word for _, word, _ in run), canonical(words_value(parts))))
+    run.clear()
+
+  last_end = None
+  for match in WORD_PATTERN.finditer(text.lower()):
+    parts = number_word_parts(match.group())
+    adjacent = last_end is not None and text[last_end:match.start()].strip() == "" and "\n" not in text[last_end:match.start()]
+    if parts is None or (run and not adjacent):
+      close_run()
+    if parts is not None:
+      run.append((match.start(), match.group(), parts))
+    last_end = match.end()
+  close_run()
+  return found
+
+
 def find_foreign_numbers(answer, konteks):
   """Numbers in the answer that are not in the konteks, as written, in order, no repeats.
 
@@ -77,8 +141,13 @@ def find_foreign_numbers(answer, konteks):
   allowed = numbers_in_konteks(konteks)
   without_markers = LIST_MARKER_PATTERN.sub("", answer or "")
 
+  # Digits and words together, in the order they are written
+  candidates = [(match.start(), token, value) for match in NUMBER_PATTERN.finditer(without_markers)
+                for token, value in numbers_in_text(match.group())]
+  candidates += numbers_in_words(without_markers)
+
   foreign = []
-  for token, value in numbers_in_text(without_markers):
+  for _, token, value in sorted(candidates, key=lambda item: item[0]):
     if value not in allowed and token not in foreign:
       foreign.append(token)
   return foreign

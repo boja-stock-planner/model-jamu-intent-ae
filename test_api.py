@@ -84,3 +84,19 @@ def test_real_model_knows_weather_question_is_outside_boja():
   assert body["intent"] == "luar"
   assert body["aksi"] == "jawab"
   assert body["model"] == "model"
+
+
+def test_422_says_where_and_why_but_does_not_echo_the_input():
+  secret = "teks rahasia " + "x" * 600     # too long for /classify
+  response = client.post("/classify", json={"text": secret}, headers=GOOD_HEADERS)
+  assert response.status_code == 422
+  body = response.json()
+  assert body["detail"][0]["loc"] == ["body", "text"]
+  assert body["detail"][0]["msg"] and body["detail"][0]["type"]
+  assert "rahasia" not in response.text and "input" not in body["detail"][0]
+
+
+def test_422_for_a_huge_list_stays_small():
+  rows = [{"tanggal": "2026-06-07", "produk_id": "AL", "qty": 1}] * 20001
+  response = client.post("/forecast", json={"orders": rows}, headers=GOOD_HEADERS)
+  assert response.status_code == 422 and len(response.content) < 2000

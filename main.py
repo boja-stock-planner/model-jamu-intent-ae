@@ -6,7 +6,8 @@ from datetime import date
 from typing import Annotated, Any, Literal
 
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -61,6 +62,14 @@ if app_env == "production":
 else:
   app = FastAPI(title="Boja AE", version="0.1.0", description=API_DESCRIPTION, openapi_tags=API_TAGS)
 app.add_middleware(BodyLimitMiddleware, max_bytes=MAX_BODY_BYTES)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request: Request, error: RequestValidationError):
+  """422 with where and why, but WITHOUT the rejected input: FastAPI's default echoes it back, which can
+  be megabytes (a 20,001-row list) or a chat text. Same {detail: [...]} shape as before."""
+  detail = [{"loc": list(item["loc"]), "msg": item["msg"], "type": item["type"]} for item in error.errors()]
+  return JSONResponse(status_code=422, content={"detail": detail})
 
 if not os.getenv("INTERNAL_API_KEY"):
   raise RuntimeError("INTERNAL_API_KEY not set in environment variables")

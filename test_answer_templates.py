@@ -91,3 +91,31 @@ def test_format_value_cuts_long_text():
 ])
 def test_humanize(key, expected):
   assert humanize(key) == expected
+
+
+# ---------------------------------------------------------------- guide passages in the template
+from answer_templates import tidy_passage
+
+
+@pytest.mark.parametrize("text, expected", [
+  ("## Alur singkat\n\nPertama, hitung. Kedua, kurangi.", "Alur singkat. Pertama, hitung. Kedua, kurangi."),
+  ("- Aman: stok cukup.\n- Segera: dua hari lagi.", "Aman: stok cukup. Segera: dua hari lagi."),
+  ("Angka **penting** di sini", "Angka penting di sini"),
+  ("satu   dua\n\ntiga", "satu dua tiga"),
+], ids=["heading", "bullets", "bold", "spaces"])
+def test_tidy_passage_removes_markdown(text, expected):
+  assert tidy_passage(text) == expected
+
+
+def test_tidy_passage_cuts_at_a_sentence_end_not_in_the_middle():
+  text = "Kalimat pertama yang cukup panjang. Kalimat kedua yang juga panjang sekali. Kalimat ketiga."
+  assert tidy_passage(text, limit=60) == "Kalimat pertama yang cukup panjang."
+
+
+def test_tidy_passage_cuts_a_single_long_sentence_with_dots():
+  assert tidy_passage("kata " * 100, limit=40).endswith("...")
+  assert len(tidy_passage("kata " * 100, limit=40)) <= 43
+
+
+def test_tidy_passage_keeps_numbers_untouched():
+  assert "2.500" in tidy_passage("Dibulatkan ke 2.500 sachet.")

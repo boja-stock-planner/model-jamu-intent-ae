@@ -80,6 +80,30 @@ def format_value(value):
   return text if len(text) <= MAX_TEXT else text[:MAX_TEXT].rstrip() + "..."
 
 
+PASSAGE_LIMIT = 300
+
+
+def tidy_passage(text, limit=PASSAGE_LIMIT):
+  """A guide passage as plain sentences: no markdown marks, cut at a sentence end when too long."""
+  pieces = []
+  for line in str(text).replace("**", "").splitlines():
+    line = line.strip()
+    if not line:
+      continue
+    is_heading = line.startswith("#")
+    line = re.sub(r"^(#+|[-*•])\s*", "", line)
+    if is_heading and line and line[-1] not in ".!?:":
+      line += "."
+    pieces.append(line)
+  clean = " ".join(" ".join(pieces).split())
+  if len(clean) <= limit:
+    return clean
+  cut = max(clean.rfind(". ", 0, limit), clean.rfind("! ", 0, limit), clean.rfind("? ", 0, limit))
+  if cut > 0:
+    return clean[:cut + 1]
+  return clean[:limit].rsplit(" ", 1)[0].rstrip() + "..."
+
+
 def collect_lines(label, value, lines):
   if len(lines) >= MAX_LINES or not has_data(value):
     return
@@ -128,7 +152,7 @@ def build_template_answer(intent, konteks):
     if key == "potongan":
       for item in value[:MAX_ITEMS]:
         if isinstance(item, dict) and has_data(item.get("isi")):
-          lines.append(f"{item.get('judul') or 'Panduan'}: {format_value(item['isi'])}")
+          lines.append(f"{item.get('judul') or 'Panduan'}: {tidy_passage(item['isi'])}")
     else:
       collect_lines(SECTION_TITLES.get(key, humanize(key).capitalize()), value, lines)
 

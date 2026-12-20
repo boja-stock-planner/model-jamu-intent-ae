@@ -252,7 +252,7 @@ curl -s "https://api.telegram.org/bot<TELEGRAM_BOT_TOKEN>/setWebhook" \
 
 ## Aturan yang dijaga kode
 
-1. Angka di jawaban LLM harus ada di `konteks`. Kalau tidak, jawaban diganti template.
+1. Angka di jawaban LLM harus ada di `konteks`, baik ditulis dengan digit maupun dengan kata ("dua ribu lima ratus"). Kalau tidak, jawaban diganti template.
 2. Resep tidak pernah dikirim ke LLM.
 3. Teks chat tidak masuk log dan tidak ada di URL.
 4. FastAPI tidak menyentuh database dan LLM tidak menulis SQL. Data datang dari Express lewat `konteks` dan `master`.

@@ -74,3 +74,44 @@ def test_booleans_and_none_are_not_numbers():
 
 def test_empty_konteks_allows_no_numbers():
   assert find_foreign_numbers("Ada 5 pesanan", {}) == ["5"]
+
+
+# ---------------------------------------------------------------- numbers written as words
+# A number written in words is still a number the LLM could invent. The konteks has
+# 2500, 800, 2.25, 12.5, 18450000, and the date 2026-12-15 (so 2026, 12 and 15).
+@pytest.mark.parametrize("answer, expected", [
+  # Same value as the konteks, in words: fine
+  ("dibuat dua ribu lima ratus sachet", []),
+  ("stok tinggal delapan ratus sachet", []),
+  ("Dua Ribu Lima Ratus sachet", []),
+  ("tanggal lima belas", []),                                  # 15 is in the date
+  ("delapan belas juta empat ratus lima puluh ribu", []),      # 18450000
+  # A different value in words: foreign
+  ("dibuat dua ribu sachet", ["dua ribu"]),
+  ("dibuat sembilan ribu sachet", ["sembilan ribu"]),
+  ("dibuat tiga ribu tiga ratus sachet", ["tiga ribu tiga ratus"]),
+  ("stok tinggal seribu sachet", ["seribu"]),
+  ("stok tinggal seratus lima puluh", ["seratus lima puluh"]),
+  ("ada sebelas pemesan", ["sebelas"]),
+  ("ada tiga belas pemesan", ["tiga belas"]),
+  ("naik dua puluh persen", ["dua puluh"]),
+  ("sekitar sejuta rupiah", ["sejuta"]),
+  ("dibuat 2.500 sachet dari empat pemesan", ["empat"]),
+  ("dibuat sembilan ribu dan 7.000 sachet", ["sembilan ribu", "7.000"]),   # in the order written
+  # Words that only look like numbers
+  ("salah satu produk terlaris", []),
+  ("dibuat satu per satu", []),
+  ("kedua produk ini", []),
+  ("ketiga kalinya", []),
+  ("satu-satunya produk", []),
+  ("bersatu", []),
+  ("setengah jalan", []),
+    ("rempah pagi dan jahe merah", []),
+], ids=lambda value: value if isinstance(value, str) and len(value) < 50 else None)
+def test_numbers_written_as_words(answer, expected):
+  assert find_foreign_numbers(answer, KONTEKS) == expected
+
+
+def test_a_small_word_is_allowed_when_the_konteks_has_that_number():
+  assert find_foreign_numbers("ada tiga minggu berturut-turut", {"angka": {"minggu": 3}}) == []
+  assert find_foreign_numbers("ada empat minggu berturut-turut", {"angka": {"minggu": 3}}) == ["empat"]

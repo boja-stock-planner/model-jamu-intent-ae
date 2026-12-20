@@ -20,7 +20,7 @@ def test_health_is_open_without_key_and_matches_a14():
   response = client.get("/health")
   assert response.status_code == 200
   # modelForecast stays null until Tahap F (the forecast wrapper) exists
-  assert response.json() == {"ok": True, "modelIntent": "svm-calibrated-v1", "modelForecast": None}
+  assert response.json() == {"ok": True, "modelIntent": "svm-calibrated-v1", "modelForecast": "baseline-ma3-holt-v1"}
 
 
 def test_classify_text_is_limited_to_500_characters_like_express():

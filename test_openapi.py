@@ -13,7 +13,7 @@ from main import app, get_llm
 client = TestClient(app)
 HEADERS = {"X-Internal-Key": "test-key-only-for-pytest"}
 SCHEMA = app.openapi()
-POST_PATHS = ["/classify", "/extract", "/ask", "/explain", "/insight"]
+POST_PATHS = ["/classify", "/extract", "/ask", "/explain", "/insight", "/forecast"]
 
 
 def schema_name(operation, where):
@@ -26,6 +26,14 @@ def schema_name(operation, where):
 
 def example_of(operation, where):
   return SCHEMA["components"]["schemas"][schema_name(operation, where)]["examples"][0]
+
+
+def without_nulls(value):
+  if isinstance(value, dict):
+    return {key: without_nulls(item) for key, item in value.items() if item is not None}
+  if isinstance(value, list):
+    return [without_nulls(item) for item in value]
+  return value
 
 
 @pytest.fixture(autouse=True)
@@ -85,7 +93,7 @@ def test_request_example_is_accepted_and_the_response_follows_the_documented_sha
   elif path == "/insight":
     text = "\n".join(f"{n}. {item['teks']}" for n, item in enumerate(example_response["insight"], start=1))
   else:
-    text = ""   # /classify and /extract never use get_llm
+    text = ""   # /classify, /extract and /forecast never use get_llm
   app.dependency_overrides[get_llm] = lambda: (lambda messages: LlmAnswer(text, "glm-4-flash"))
 
   response = client.post(path, json=example_of(operation, "request"), headers=HEADERS)
@@ -96,4 +104,5 @@ def test_request_example_is_accepted_and_the_response_follows_the_documented_sha
     assert actual["aksi"] in ("jawab", "tanya_balik")
   else:
     # The documented example is a real answer, not an invention
-    assert actual == example_response
+    # OpenAPI drops null values from examples, so null is compared as "absent" (test_forecast_api checks the nulls)
+    assert without_nulls(actual) == example_response

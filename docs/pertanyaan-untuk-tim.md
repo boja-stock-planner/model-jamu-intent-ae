@@ -25,7 +25,7 @@ Cara pakai: kirim bagian untuk masing-masing tim, minta jawaban per nomor. Bila 
 
 | # | Pertanyaan | Usul bawaan AE |
 |---|---|---|
-| DS-1 | Tahap F (`/forecast`): minta fungsi Python `predict_baseline(orders, horizon_hari)` (MA-3 + Holt) dan contoh `orders`. Tanpa itu `/health` tetap `modelForecast: null`. Kapan bisa? | Menunggu |
+| DS-1 | `/forecast` sudah jalan dengan **baseline sementara buatan AE** (`forecast_baseline.py`, MA-3 + Holt, fungsi `predict_baseline(orders, horizon_hari, model)`). Maukah DS membandingkan hasilnya dengan model DS pada data yang sama, lalu menyerahkan fungsi pengganti dengan tanda tangan yang sama? Bila ya, kirim kode atau notebook-nya ke AE | Baseline AE dipakai sampai ada |
 | DS-2 | Batas pola untuk `/insight` pilihan AE, belum dari data: naik/turun beruntun ≥ 3 minggu dengan perubahan ≥ 20% dan ≥ 10 sachet; lonjakan/anjlok ≥ 50% dari rata-rata 4 minggu sebelumnya. Masuk akal untuk data Boja? Ada batas lain yang lebih cocok? | Pakai angka ini |
 | DS-3 | Untuk `/insight`, apakah agregat per minggu per produk sudah bisa dihasilkan DS, atau Express yang menghitung dari pesanan? | Express |
 | DS-4 | Bentuk faktor di `/explain`: `faktor` berupa kalimat siap tampil ("Mendekati Lebaran (3 minggu lagi): +12%"). Sesuai keluaran `/forecast` §5.5? | Kalimat siap tampil |

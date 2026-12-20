@@ -17,6 +17,7 @@ from konteks_policy import find_private_data
 from body_limit import BodyLimitMiddleware
 from classify_logic import build_classify_result, build_document_result
 from extraction import extract
+from forecast_baseline import MAX_HORIZON_DAYS, predict_baseline
 from llm_fallback import classify_with_llm
 from predict import IntentPredictor
 
@@ -30,6 +31,7 @@ if app_env not in VALID_APP_ENVS:
 
 MAX_BODY_BYTES = 2 * 1024 * 1024  # a chat is at most 500 characters, so 2 MB is already generous
 MODEL_INTENT_NAME = "svm-calibrated-v1"  # SVM + CalibratedClassifierCV, shown by /health
+MODEL_FORECAST_NAME = "baseline-ma3-holt-v1"  # AE stand-in for the DS model, shown by /health
 
 API_DESCRIPTION = """Layanan AI Boja Factory. **Hanya dipanggil oleh Express** (server ke server) dengan header
 `X-Internal-Key`. Tidak ada endpoint yang membaca database: Express yang mengambil data dan mengirimnya.
@@ -45,6 +47,7 @@ Kontrak lengkap: `docs/rencana-teknis.md` A.10 dan A.14."""
 API_TAGS = [
   {"name": "sistem", "description": "Pemeriksaan layanan"},
   {"name": "intent", "description": "Menggolongkan pertanyaan dan mengambil entitas dari teks"},
+  {"name": "perkiraan", "description": "Perkiraan pesanan dari riwayat"},
   {"name": "jawaban AI", "description": "Kalimat dari LLM yang angkanya dicek kode, dengan template cadangan"},
 ]
 
@@ -117,11 +120,11 @@ def with_errors(*extra):
 
 
 @app.get("/health", tags=["sistem"], summary="Cek layanan hidup",
-         description="Tanpa header kunci. Express memanggilnya saat start dan tiap 10 menit (sekaligus membangunkan layanan di Render). `modelForecast` null sampai model perkiraan tersedia.")
+         description="Tanpa header kunci. Express memanggilnya saat start dan tiap 10 menit (sekaligus membangunkan layanan di Render). `modelForecast` berisi nama model perkiraan yang aktif.")
 def health_check():
   # Shape from rencana-teknis A.14. Express calls this at start and every 10 minutes,
-  # which also wakes the service up on Render. modelForecast is null until Tahap F.
-  return {"ok": True, "modelIntent": MODEL_INTENT_NAME, "modelForecast": None}
+  # which also wakes the service up on Render. modelForecast is the active forecast model.
+  return {"ok": True, "modelIntent": MODEL_INTENT_NAME, "modelForecast": MODEL_FORECAST_NAME}
 
 class ClassifyResponse(BaseModel):
   model_config = ConfigDict(json_schema_extra={"examples": [{
@@ -480,3 +483,88 @@ def insight(request: InsightRequest, llm=Depends(get_llm)):
     return generate_insights(rows, request.today, llm)
   except AiQuotaError:
     return JSONResponse(status_code=429, content={"error": {"code": "AI_QUOTA"}})
+
+
+
+# ---------------------------------------------------------------------------
+# POST /forecast  (contract: docs/rencana-teknis.md 5.4)
+# Express sends the orders; the model runs here and nothing is stored. Express saves the
+# result to forecast_run/forecast. The model is forecast_baseline.py (AE stand-in for DS).
+# ---------------------------------------------------------------------------
+
+MAX_FORECAST_ROWS = 20_000   # ~ 1.5 MB of JSON, under the 2 MB body limit
+
+
+class OrderRow(BaseModel):
+  model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+  tanggal: date
+  produk_id: str = Field(min_length=1, max_length=50)
+  qty: int = Field(ge=0, le=100_000_000)
+
+
+class ForecastRequest(BaseModel):
+  model_config = ConfigDict(extra="forbid", json_schema_extra={"examples": [{
+    "orders": [
+      {"tanggal": "2026-10-18", "produk_id": "AL", "qty": 800},
+      {"tanggal": "2026-10-25", "produk_id": "AL", "qty": 900},
+      {"tanggal": "2026-11-01", "produk_id": "AL", "qty": 850},
+      {"tanggal": "2026-11-08", "produk_id": "AL", "qty": 950},
+      {"tanggal": "2026-11-15", "produk_id": "AL", "qty": 1000},
+      {"tanggal": "2026-11-22", "produk_id": "AL", "qty": 1100},
+      {"tanggal": "2026-11-29", "produk_id": "AL", "qty": 1050},
+      {"tanggal": "2026-12-06", "produk_id": "AL", "qty": 1200},
+      {"tanggal": "2026-12-06", "produk_id": "RP", "qty": 40},
+    ],
+    "horizon_hari": 30, "model": "auto"}]})
+  orders: list[OrderRow] = Field(min_length=1, max_length=MAX_FORECAST_ROWS)
+  horizon_hari: int = Field(default=30, ge=1, le=MAX_HORIZON_DAYS)
+  model: Literal["auto", "ma3", "holt"] = "auto"
+
+
+class ForecastItem(BaseModel):
+  produk_id: str
+  perkiraan: int | None
+  bawah: int | None = None
+  atas: int | None = None
+  mae: int | None = None
+  tren: Literal["naik", "turun", "stabil"] | None = None
+  status: Literal["ok", "data_kurang"]
+
+
+class ForecastComparison(BaseModel):
+  model: str
+  mae: int | None
+
+
+class ForecastMetrics(BaseModel):
+  mae: int | None
+  wape: float | None
+  pembanding: list[ForecastComparison]
+
+
+class ForecastResponse(BaseModel):
+  model_config = ConfigDict(json_schema_extra={"examples": [{
+    "model": "holt", "data_sampai": "2026-12-06",
+    "metrik": {"mae": 229, "wape": 0.05, "pembanding": [{"model": "ma3", "mae": 482}]},
+    "hasil": [
+      {"produk_id": "AL", "perkiraan": 5369, "bawah": 5026, "atas": 5712, "mae": 229, "tren": "naik", "status": "ok"},
+      {"produk_id": "RP", "perkiraan": None, "status": "data_kurang"}]}]})
+  model: str
+  data_sampai: date
+  metrik: ForecastMetrics
+  hasil: list[ForecastItem]
+
+
+@app.post(
+  "/forecast",
+  dependencies=[Depends(check_token)],
+  response_model=ForecastResponse,
+  response_model_exclude_unset=True,
+  tags=["perkiraan"],
+  summary="Perkiraan pesanan per produk",
+  description="Perkiraan `horizon_hari` hari setelah tanggal pesanan terakhir, per produk, dari total mingguan (MA-3 dan Holt, dipilih lewat backtest satu langkah). Minggu yang belum selesai diabaikan; minggu tanpa pesanan di dalam rentang dihitung nol. Kurang dari 8 minggu data → `status: data_kurang`, `perkiraan: null`. Tidak ada yang disimpan di sini: Express menyimpan hasilnya. Model ini pengganti sementara dari AE sampai model DS siap, dengan kontrak yang sama.",
+  responses=with_errors(),
+)
+def forecast(request: ForecastRequest):
+  rows = [row.model_dump() for row in request.orders]
+  return predict_baseline(rows, request.horizon_hari, request.model)

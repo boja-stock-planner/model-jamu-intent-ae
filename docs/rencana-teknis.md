@@ -1150,7 +1150,7 @@ GET /catatan?bagian=Pesanan&page=1
 | Endpoint | Request | Response sukses | Error |
 |---|---|---|---|
 | `GET /health` | – | `{ "ok": true, "modelForecast": "holt-v3", "modelIntent": "tfidf-logreg-v2" }` | – |
-| `POST /forecast` | §5.4 | §5.4 | `422` data kosong · `500` |
+| `POST /forecast` | §5.4; `model` ∈ `auto`/`ma3`/`holt`, `horizon_hari` 1–90 (bawaan 30), ≤ 20.000 baris, `qty ≥ 0` | §5.4; produk dengan < 8 minggu data: `{ produk_id, perkiraan: null, status: "data_kurang" }` | `401` · `422` data kosong/tidak valid. Model saat ini baseline sementara AE (`/health.modelForecast` = `baseline-ma3-holt-v1`) |
 | `POST /classify` | `{ "text" }` | `{ "intent", "skor", "model" }` | `422` text kosong |
 | `POST /ask` | A.10 + `skor` opsional (di bawah) | A.10 | `429 AI_QUOTA` · `504 AI_TIMEOUT` · `502 AI_ERROR` · `422` |
 | `POST /explain` | `{ produk, perkiraan, bawah, atas, mae?, tren?: {arah, persen?, label?}, faktor?: string[≤10] }` (usul AE) | `{ penjelasan, sumber: ["perkiraan"], status: "ok"\|"template" }` | `401` · `429 AI_QUOTA` · `422` (angka negatif, `bawah ≤ perkiraan ≤ atas` dilanggar, field asing). LLM lambat atau gagal tetap `200` `template`: tidak ada 502/504 |

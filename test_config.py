@@ -54,3 +54,16 @@ def test_missing_app_env_means_development():
   result = subprocess.run([sys.executable, "-c", code], cwd=PROJECT_ROOT, capture_output=True, text=True,
                           env={**env, "INTERNAL_API_KEY": "test-key-only-for-pytest", "LLM_FALLBACK_ENABLED": "false"})
   assert result.stdout.split() == ["/docs"]
+
+
+def test_a_recipe_in_the_guide_folder_stops_the_server_from_starting(tmp_path):
+  (tmp_path / "a.md").write_text("---\njudul: Resep jamu\njenis: sop\n---\nJahe 5 kg.\n", encoding="utf-8")
+  result = run_import_with_env({"GUIDE_DIR": str(tmp_path), "LLM_FALLBACK_ENABLED": "false"})
+  assert result.returncode != 0
+  assert "Guide documents are not valid" in result.stderr
+
+
+def test_an_empty_guide_folder_stops_the_server_from_starting(tmp_path):
+  result = run_import_with_env({"GUIDE_DIR": str(tmp_path), "LLM_FALLBACK_ENABLED": "false"})
+  assert result.returncode != 0
+  assert "no .md guide files" in result.stderr

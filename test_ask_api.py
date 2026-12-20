@@ -191,3 +191,44 @@ def test_swagger_shows_the_ask_example_and_error_codes():
 def test_ask_konteks_with_phone_data_is_422(konteks):
   response = client.post("/ask", json=body(intent="data_bisnis", konteks=konteks), headers=HEADERS)
   assert response.status_code == 422
+
+
+# ---------------------------------------------------------------- cara_sop uses the real guide (Tahap L) and stays clean (Tahap M)
+SOP_BODY = {"pertanyaan": "kenapa dibulatkan ke kelipatan 500", "halaman": "cara", "intent": "cara_sop", "konteks": {}}
+
+
+def test_sop_question_is_answered_from_the_real_guide():
+  use_llm("Menurut Cara menghitung saran produksi, hasilnya dibulatkan ke atas ke kelipatan 500.")
+  response = client.post("/ask", json=SOP_BODY, headers=HEADERS)
+  assert response.status_code == 200
+  assert response.json()["status"] == "ok"
+  assert response.json()["sumber"] and response.json()["sumber"][0].startswith("Cara menghitung")
+
+
+def test_sop_question_outside_the_guide_is_belum_tahu_and_never_reaches_the_llm():
+  calls = use_llm()   # no outcomes: any LLM call would crash the test
+  response = client.post("/ask", json={**SOP_BODY, "pertanyaan": "harga bitcoin hari ini"}, headers=HEADERS)
+  assert response.status_code == 200
+  assert response.json()["status"] == "template" and response.json()["sumber"] == []
+  assert calls == []
+
+
+def test_the_question_is_never_logged(caplog):
+  import logging
+  secret = "kenapa dibulatkan ke kelipatan 500 untuk pelanggan rahasia"
+  use_llm("Menurut Cara menghitung saran produksi, hasilnya dibulatkan ke atas ke kelipatan 500.")
+  with caplog.at_level(logging.DEBUG):
+    client.post("/ask", json={**SOP_BODY, "pertanyaan": secret}, headers=HEADERS)
+    use_llm()
+    client.post("/ask", json={**SOP_BODY, "pertanyaan": "harga bitcoin rahasia hari ini"}, headers=HEADERS)
+  assert "rahasia" not in caplog.text
+
+
+def test_what_is_sent_to_the_llm_holds_no_recipe_words_for_sop_questions():
+  # The system prompt names these words only to forbid them, so it is left out; the question,
+  # the guide passages and the examples are what could carry recipe content.
+  calls = use_llm("Menurut Cara menghitung saran produksi, hasilnya dibulatkan ke atas ke kelipatan 500.")
+  client.post("/ask", json=SOP_BODY, headers=HEADERS)
+  everything = " ".join(message["content"] for message in calls[0] if message["role"] != "system").lower()
+  for word in ("takaran", "komposisi"):
+    assert word not in everything

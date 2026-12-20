@@ -160,3 +160,69 @@ def test_system_prompt_has_a_focus_line_per_intent(intent, expected_word):
   ask(llm, intent=intent, konteks={"saran": [{"buat": 2500}], "potongan": [{"judul": "j", "isi": "2.500"}],
                                     "ringkasan": {"x": 2500}, "perkiraan": {"x": 2500}})
   assert expected_word in llm.calls[0][0]["content"]
+
+
+# ---------------------------------------------------------------- cara_sop with the guide search (Tahap L)
+GUIDE_HIT = [{"judul": "Cara menghitung saran produksi", "isi": "Hasilnya dibulatkan ke atas ke kelipatan 500.", "skor": 0.4}]
+
+
+def fake_search(results):
+  calls = []
+
+  def search(question, k=3):
+    calls.append(question)
+    return results
+
+  search.calls = calls
+  return search
+
+
+def ask_sop(llm, search, konteks=None, question="Kenapa dibulatkan ke 500?"):
+  return answer_question(question, "cara", "cara_sop", {} if konteks is None else konteks, llm, search_guide=search)
+
+
+def test_sop_without_potongan_searches_the_guide_and_answers_from_it():
+  llm = FakeLlm("Menurut Cara menghitung saran produksi, hasilnya dibulatkan ke atas ke kelipatan 500.")
+  search = fake_search(GUIDE_HIT)
+  result = ask_sop(llm, search)
+  assert result["status"] == "ok"
+  assert result["sumber"] == ["Cara menghitung saran produksi"]
+  assert search.calls == ["Kenapa dibulatkan ke 500?"]
+  assert "kelipatan 500" in llm.calls[0][-1]["content"]
+
+
+def test_sop_nothing_found_is_belum_tahu_without_calling_the_llm():
+  llm = FakeLlm()
+  result = ask_sop(llm, fake_search([]))
+  assert result["status"] == "template" and result["sumber"] == []
+  assert "belum menemukan" in result["jawaban"]
+  assert llm.calls == []
+
+
+def test_sop_numbers_must_come_from_the_passage():
+  bad = "Menurut panduan, dibulatkan ke kelipatan 1.000."
+  result = ask_sop(FakeLlm(bad, bad), fake_search(GUIDE_HIT))
+  assert result["status"] == "template"
+  assert "1.000" not in result["jawaban"]
+
+
+def test_sop_potongan_from_express_are_used_and_the_search_is_skipped():
+  search = fake_search(GUIDE_HIT)
+  express = {"potongan": [{"judul": "Panduan Express", "isi": "Giling 2 hari."}]}
+  result = ask_sop(FakeLlm("Menurut Panduan Express, giling 2 hari."), search, konteks=express)
+  assert result["sumber"] == ["Panduan Express"]
+  assert search.calls == []
+
+
+def test_sop_search_failure_is_not_a_crash_it_is_belum_tahu():
+  def broken(question, k=3):
+    raise RuntimeError("index broke")
+
+  result = ask_sop(FakeLlm(), broken)
+  assert result["status"] == "template" and "belum menemukan" in result["jawaban"]
+
+
+def test_other_intents_never_search_the_guide():
+  search = fake_search(GUIDE_HIT)
+  answer_question("q", "beranda", "data_produksi", KONTEKS, FakeLlm(GOOD), search_guide=search)
+  assert search.calls == []

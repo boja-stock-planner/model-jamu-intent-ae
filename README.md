@@ -7,10 +7,13 @@ Layanan internal yang dipanggil Express (repo FS), tidak pernah langsung oleh br
 | `GET /health` | Cek hidup. Tanpa kunci |
 | `POST /classify` | Intent sebuah chat (model SVM terkalibrasi, LLM bila ragu) |
 | `POST /extract` | Produk, pemesan, periode, dan jumlah dari sebuah chat |
-| `POST /ask` | Jawaban dari data yang dikirim Express; angka dicek kode, bukan prompt |
+| `POST /ask` | Jawaban dari data yang dikirim Express; angka dicek kode, bukan prompt. Intent `cara_sop` menjawab dari panduan (RAG) |
+| `POST /explain` | "Kenapa angkanya segini?" untuk satu perkiraan |
+| `POST /insight` | Ringkasan pola pesanan mingguan (pola dipilih kode, LLM hanya menulis kalimat) |
+| `POST /forecast` | Perkiraan pesanan per produk (baseline MA-3 + Holt; pengganti sementara sampai model DS siap) |
 
 Kontrak lengkap ada di `docs/rencana-teknis.md` (A.10 dan A.14). Aturan proyek ada di `docs/spec-ae.md`.
-Belum ada: `/forecast` (menunggu fungsi baseline dari DS), `/explain`, `/insight`, RAG.
+Contoh request dan response tiap endpoint ada di Swagger (`/docs`, hanya di mode development).
 
 Bagian pertama README ini (Masalah sampai Keterbatasan) menjelaskan model intent. Cara menjalankan layanan ada setelahnya.
 
@@ -113,6 +116,17 @@ Ambang 0,70 tetap: menaikkannya menukar sedikit akurasi dengan jauh lebih banyak
 
 Pertanyaan umum yang menyebut bahan jamu ("cara menanam jahe di pot", "manfaat temulawak") juga ditolak dengan benar. Tetapi jumlahnya baru 26, jadi hasil ini belum cukup untuk menyimpulkan banyak (lihat keterbatasan).
 
+## Panduan (RAG) dan bukti resep tidak bocor
+
+Intent `cara_sop` dijawab dari dokumen di `panduan/`, bukan dari ingatan LLM. Tiap file `.md` wajib punya `judul` dan `jenis` di bagian atas, dan jenisnya harus salah satu dari `cara_mencoba`, `sop`, `rumus`. Saat ini isinya dua dokumen rumus (saran produksi, kebutuhan bahan) yang disalin dari rencana teknis; panduan "Cara mencoba" dan SOP dari notula kunjungan **belum ada** dan perlu ditambahkan tim.
+
+- **Pencarian:** dokumen dipotong ±300 kata dengan tumpang tindih 40 kata, lalu dicari dengan TF-IDF (kata tunggal dan berpasangan). Indeks dibangun ulang tiap server start (disk Render gratis dihapus saat restart). Ini bukan embedding dan bukan ChromaDB: dokumennya kecil, TF-IDF tidak menambah dependensi dan tidak butuh jaringan. Bila dokumen asli tim membuat hasilnya buruk, ganti `build_index` di `rag.py`; `search` tetap sama.
+- **Relevan atau tidak:** skor TF-IDF saja tidak cukup membedakan (pada 20 pertanyaan uji, skor pertanyaan yang relevan dan yang tidak relevan saling tumpang tindih). Potongan hanya dipakai bila sebagian besar kata isi pertanyaan (≥ 60%, dicocokkan lewat 4 huruf awal) ada di potongan itu. Tidak ada potongan yang lolos → jawaban tetap "saya belum menemukan panduan yang menjawab", **tanpa memanggil LLM**.
+- **Hasil evaluasi** (`test_rag.py`, dua dokumen): 12 pertanyaan yang relevan semuanya menempatkan dokumen yang benar di peringkat 1, dan 8 pertanyaan di luar panduan semuanya tidak mengembalikan apa-apa. Aturan di atas ditentukan sambil melihat 20 pertanyaan itu, jadi angka ini bukan bukti. Karena itu ditambah 10 pertanyaan yang ditulis sesudahnya: 3 dari 4 yang relevan benar, dan 5 dari 6 di luar panduan benar. Dua yang salah ("cadangan persen dipakai untuk apa" menemukan dokumen yang keliru, "apa itu hari libur nasional" menemukan potongan karena kata "hari" dan "libur" ada di panduan) dicatat sebagai `xfail` agar kelemahannya tidak tersembunyi.
+- **Dengan dua dokumen saja evaluasi ini lemah**: peringkat 1 benar bisa kebetulan. Evaluasi perlu diulang setelah dokumen asli masuk.
+- **Resep tidak bisa masuk indeks.** Pemuat dokumen menolak jenis selain tiga di atas dan menolak dokumen yang memuat kata "resep", "takaran", atau "komposisi" (judul maupun isi); server gagal start bila ada yang melanggar (`test_rag.py`, `test_config.py`). Tes juga memeriksa bahwa isi `panduan/` yang sebenarnya bersih, bahwa prompt ke LLM (di luar system prompt yang justru melarang kata-kata itu) tidak memuat kata resep, dan bahwa pertanyaan tidak muncul di log (`test_ask_api.py`).
+- **Batas pemeriksaan resep:** penjagaan ini berbasis kata. Dokumen yang membahas resep dengan kata lain ("campuran bahan", daftar angka gram) lolos. Penjagaan sebenarnya adalah orang yang menaruh file di `panduan/`: jangan memasukkan resep.
+
 ## Keterbatasan
 
 <!-- DRAF: fakta di bagian ini sudah diperiksa, tetapi paragrafnya sebaiknya ditulis ulang anggota tim dengan kata sendiri. Juri akan menanyakannya. -->
@@ -148,6 +162,7 @@ Swagger ada di <http://127.0.0.1:8000/docs> (hanya saat `APP_ENV=development`).
 | `LLM_FALLBACK_ENABLED` | tidak | `false` mematikan semua panggilan LLM. `/classify` jalan tanpa cadangan, `/ask` selalu menjawab dari template |
 | `AI_API_KEY` | tidak | Kunci GLM (lewat router), penyedia utama |
 | `GROQ_API_KEY` | tidak | Kunci Groq, cadangan |
+| `GUIDE_DIR` | tidak | Folder dokumen panduan untuk `cara_sop` (bawaan: `panduan/` di samping `main.py`). Dokumen yang tidak boleh masuk (resep, jenis tidak dikenal) menghentikan server saat start |
 | `PORT` | hosting | Diisi hosting (Render) |
 
 Nilai env salah membuat server **gagal start** dengan pesan jelas. Kunci hanya di `.env` (sudah di `.gitignore`) dan di secrets hosting, tidak pernah di kode atau chat.

@@ -1,6 +1,7 @@
 import json
 import os
 import secrets
+from pathlib import Path
 from datetime import date
 from typing import Annotated, Any, Literal
 
@@ -20,6 +21,7 @@ from extraction import extract
 from forecast_baseline import MAX_HORIZON_DAYS, predict_baseline
 from llm_fallback import classify_with_llm
 from predict import IntentPredictor
+from rag import DocumentError, build_index, load_documents
 
 # Read .env before anything reads the environment
 load_dotenv()
@@ -84,6 +86,14 @@ else:
   result_builder = build_classify_result
 
 intent_predictor = IntentPredictor(llm_classifier=llm_classifier)
+
+# The guide index for cara_sop is rebuilt at every start (Render's free disk is wiped on restart).
+# A guide file that is not allowed (a recipe, an unknown kind) stops the server: fail fast.
+guide_dir = os.getenv("GUIDE_DIR", str(Path(__file__).parent / "panduan"))
+try:
+  guide_index = build_index(load_documents(guide_dir))
+except DocumentError as error:
+  raise RuntimeError(f"Guide documents are not valid: {error}") from error
 
 class ClassifyRequest(BaseModel):
   model_config = ConfigDict(str_strip_whitespace=True, json_schema_extra={"examples": [{"text": "stok jahe merah berapa"}]})
@@ -314,6 +324,11 @@ def get_llm():
   return call_llm if llm_enabled else llm_disabled
 
 
+def get_guide_search():
+  """Tests replace this with a fake search."""
+  return guide_index.search
+
+
 @app.post(
   "/ask",
   dependencies=[Depends(check_token)],
@@ -327,14 +342,15 @@ def get_llm():
     504: {"description": "LLM terlalu lama dan tidak ada data untuk template", "content": {"application/json": {"example": {"error": {"code": "AI_TIMEOUT"}}}}},
   }),
 )
-def ask(request: AskRequest, llm=Depends(get_llm)):
+def ask(request: AskRequest, llm=Depends(get_llm), search_guide=Depends(get_guide_search)):
   if request.intent == "data_resep":
     # Recipes are answered by Express from the database. Reaching here is a contract bug.
     raise HTTPException(status_code=422, detail="data_resep dijawab Express, tidak lewat /ask")
 
   try:
     return answer_question(
-      request.pertanyaan, request.halaman, request.intent, request.konteks, llm, skor=request.skor)
+      request.pertanyaan, request.halaman, request.intent, request.konteks, llm, skor=request.skor,
+      search_guide=search_guide)
   except AiQuotaError:
     return JSONResponse(status_code=429, content={"error": {"code": "AI_QUOTA"}})
   except AiTimeoutError:

@@ -10,6 +10,7 @@ Layanan internal yang dipanggil Express (repo FS), tidak pernah langsung oleh br
 | `POST /ask` | Jawaban dari data yang dikirim Express; angka dicek kode, bukan prompt. Intent `cara_sop` menjawab dari panduan (RAG) |
 | `POST /explain` | "Kenapa angkanya segini?" untuk satu perkiraan |
 | `POST /insight` | Ringkasan pola pesanan mingguan (pola dipilih kode, LLM hanya menulis kalimat) |
+| `POST /telegram/webhook` | Bot Telegram (opsional, mati bila env tidak diisi): `/ringkas` dan `/tanya <teks>`, hanya untuk chat terdaftar; jawaban datang dari Express |
 | `POST /forecast` | Perkiraan pesanan per produk (baseline MA-3 + Holt; pengganti sementara sampai model DS siap) |
 
 Kontrak lengkap ada di `docs/rencana-teknis.md` (A.10 dan A.14). Aturan proyek ada di `docs/spec-ae.md`.
@@ -127,6 +128,18 @@ Intent `cara_sop` dijawab dari dokumen di `panduan/`, bukan dari ingatan LLM. Ti
 - **Resep tidak bisa masuk indeks.** Pemuat dokumen menolak jenis selain tiga di atas dan menolak dokumen yang memuat kata "resep", "takaran", atau "komposisi" (judul maupun isi); server gagal start bila ada yang melanggar (`test_rag.py`, `test_config.py`). Tes juga memeriksa bahwa isi `panduan/` yang sebenarnya bersih, bahwa prompt ke LLM (di luar system prompt yang justru melarang kata-kata itu) tidak memuat kata resep, dan bahwa pertanyaan tidak muncul di log (`test_ask_api.py`).
 - **Batas pemeriksaan resep:** penjagaan ini berbasis kata. Dokumen yang membahas resep dengan kata lain ("campuran bahan", daftar angka gram) lolos. Penjagaan sebenarnya adalah orang yang menaruh file di `panduan/`: jangan memasukkan resep.
 
+## Bot Telegram
+
+Opsional (MS3). Bot hanya meneruskan: pertanyaan dikirim ke **Express** (yang memegang data, panggilan AI, dan `ai_riwayat`), jawabannya dikirim balik ke Telegram.
+
+- Webhook dicek lewat header `X-Telegram-Bot-Api-Secret-Token` (bukan `X-Internal-Key`); yang salah ditolak `401`.
+- Hanya `chat_id` di `TELEGRAM_ALLOWED_CHAT_IDS` yang dibalas. Chat lain diabaikan tanpa balasan dan hanya `chat_id`-nya yang dicatat di log (bukan teksnya).
+- Bot memanggil Express dengan kunci sendiri: `X-Bot-Key` dan `X-Telegram-Chat-Id`, tanpa cookie admin. Jalur yang dipakai (**usul, belum ada di Express**): `GET /bot/ringkas` → `{ ringkasan }` dan `POST /bot/tanya { pertanyaan }` → `{ jawaban }`. Express yang mencatat ke `ai_riwayat` dengan pelaku `telegram:<chat_id>`.
+- Express gagal, lambat, atau menjawab kosong → balasan tetap dan sopan ("layanan sedang bermasalah"), tanpa rincian error. Pertanyaan lebih dari 500 huruf ditolak sebelum ke Express.
+- Tidak ada pesan terjadwal. Ringkasan pagi otomatis butuh kesepakatan tim dan belum dibuat.
+- Token bot ada di URL API Telegram, jadi log httpx diturunkan ke WARNING; tes memastikan token dan teks pertanyaan tidak muncul di log.
+- **Belum pernah dicoba dengan Telegram atau Express sungguhan**: semua tes memakai transport palsu. Cara mendaftarkan webhook ada di bagian Deploy.
+
 ## Keterbatasan
 
 <!-- DRAF: fakta di bagian ini sudah diperiksa, tetapi paragrafnya sebaiknya ditulis ulang anggota tim dengan kata sendiri. Juri akan menanyakannya. -->
@@ -163,6 +176,7 @@ Swagger ada di <http://127.0.0.1:8000/docs> (hanya saat `APP_ENV=development`).
 | `AI_API_KEY` | tidak | Kunci GLM (lewat router), penyedia utama |
 | `GROQ_API_KEY` | tidak | Kunci Groq, cadangan |
 | `GUIDE_DIR` | tidak | Folder dokumen panduan untuk `cara_sop` (bawaan: `panduan/` di samping `main.py`). Dokumen yang tidak boleh masuk (resep, jenis tidak dikenal) menghentikan server saat start |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_ALLOWED_CHAT_IDS`, `EXPRESS_BASE_URL`, `EXPRESS_BOT_KEY` | tidak | Bot Telegram. **Kelima-limanya diisi atau tidak sama sekali**; terisi sebagian membuat server gagal start. `TELEGRAM_ALLOWED_CHAT_IDS` berisi angka dipisah koma. Token bot hanya di env server |
 | `PORT` | hosting | Diisi hosting (Render) |
 
 Nilai env salah membuat server **gagal start** dengan pesan jelas. Kunci hanya di `.env` (sudah di `.gitignore`) dan di secrets hosting, tidak pernah di kode atau chat.
@@ -225,6 +239,16 @@ uvicorn main:app --host 0.0.0.0 --port $PORT
 Isi env di secrets hosting, bukan di repo: minimal `INTERNAL_API_KEY` dan `APP_ENV=production`, lalu `AI_API_KEY` (dan `GROQ_API_KEY` bila dipakai). Express memanggil `/health` saat start dan tiap 10 menit, sekalian membangunkan service di paket gratis.
 
 Deploy dan pengisian secret produksi dikerjakan manusia.
+
+### Mendaftarkan webhook Telegram
+
+Setelah server tampil di internet dengan HTTPS dan env bot terisi, daftarkan sekali (ganti nilai di dalam kurung; jangan menaruh token di chat atau commit):
+
+```bash
+curl -s "https://api.telegram.org/bot<TELEGRAM_BOT_TOKEN>/setWebhook" \
+  --data-urlencode "url=https://<alamat-layanan-ai>/telegram/webhook" \
+  --data-urlencode "secret_token=<TELEGRAM_WEBHOOK_SECRET>"
+```
 
 ## Aturan yang dijaga kode
 

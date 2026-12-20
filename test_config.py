@@ -67,3 +67,16 @@ def test_an_empty_guide_folder_stops_the_server_from_starting(tmp_path):
   result = run_import_with_env({"GUIDE_DIR": str(tmp_path), "LLM_FALLBACK_ENABLED": "false"})
   assert result.returncode != 0
   assert "no .md guide files" in result.stderr
+
+
+def test_a_half_configured_telegram_bot_stops_the_server_from_starting():
+  result = run_import_with_env({"TELEGRAM_BOT_TOKEN": "t", "LLM_FALLBACK_ENABLED": "false"})
+  assert result.returncode != 0
+  assert "half configured" in result.stderr
+
+
+def test_a_fully_configured_telegram_bot_starts_fine():
+  result = run_import_with_env({
+    "TELEGRAM_BOT_TOKEN": "t", "TELEGRAM_WEBHOOK_SECRET": "s", "TELEGRAM_ALLOWED_CHAT_IDS": "111",
+    "EXPRESS_BASE_URL": "https://express.example", "EXPRESS_BOT_KEY": "k", "LLM_FALLBACK_ENABLED": "false"})
+  assert result.returncode == 0

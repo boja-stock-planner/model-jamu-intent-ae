@@ -22,6 +22,7 @@ from forecast_baseline import MAX_HORIZON_DAYS, predict_baseline
 from llm_fallback import classify_with_llm
 from predict import IntentPredictor
 from rag import DocumentError, build_index, load_documents
+from telegram_bot import ExpressClient, TelegramConfig, TelegramSender, handle_update
 
 # Read .env before anything reads the environment
 load_dotenv()
@@ -86,6 +87,12 @@ else:
   result_builder = build_classify_result
 
 intent_predictor = IntentPredictor(llm_classifier=llm_classifier)
+
+# The Telegram bot is optional: all five TELEGRAM_*/EXPRESS_* values or none (a half-set bot stops the server)
+try:
+  telegram_config = TelegramConfig.from_env(os.environ)
+except ValueError as error:
+  raise RuntimeError(str(error)) from error
 
 # The guide index for cara_sop is rebuilt at every start (Render's free disk is wiped on restart).
 # A guide file that is not allowed (a recipe, an unknown kind) stops the server: fail fast.
@@ -309,7 +316,7 @@ class AskResponse(BaseModel):
   model_config = ConfigDict(json_schema_extra={"examples": [{
     "intent": "data_produksi", "skor": 0.93,
     "jawaban": "Menurut saran produksi, Rempah Pagi perlu dibuat **2.500 sachet** karena stok tinggal 800.",
-    "sumber": ["saran-produksi"], "status": "ok", "model": "glm-4-flash"}]})
+    "sumber": ["saran-produksi"], "status": "ok", "model": "glm-5.3-flash"}]})
   intent: str
   skor: float | None
   jawaban: str
@@ -584,3 +591,36 @@ class ForecastResponse(BaseModel):
 def forecast(request: ForecastRequest):
   rows = [row.model_dump() for row in request.orders]
   return predict_baseline(rows, request.horizon_hari, request.model)
+
+
+
+# ---------------------------------------------------------------------------
+# POST /telegram/webhook  (Tahap N, MS3)
+# Telegram calls this with the secret_token header set when the webhook was registered.
+# Only registered chat ids get an answer; Express answers (X-Bot-Key), nothing is scheduled.
+# ---------------------------------------------------------------------------
+
+def get_telegram():
+  """(config, express client, sender) or None when the bot is off. Tests replace this."""
+  if telegram_config is None:
+    return None
+  return telegram_config, ExpressClient(telegram_config), TelegramSender(telegram_config)
+
+
+@app.post(
+  "/telegram/webhook",
+  tags=["sistem"],
+  summary="Webhook bot Telegram",
+  description="Dipanggil Telegram, bukan Express. Dicek lewat header `X-Telegram-Bot-Api-Secret-Token` (bukan `X-Internal-Key`). Selalu `200 {ok: true}` setelah lolos pengecekan, termasuk untuk chat yang tidak terdaftar (diabaikan diam-diam), supaya Telegram tidak mengulang kiriman. Bot mati (env tidak diisi) → `404`.",
+  responses={401: {"description": "Header secret token salah"}, 404: {"description": "Bot tidak dikonfigurasi"}},
+)
+def telegram_webhook(update: dict[str, Any], x_telegram_bot_api_secret_token: str | None = Header(default=None),
+                     telegram=Depends(get_telegram)):
+  if telegram is None:
+    raise HTTPException(status_code=404, detail="Not Found")
+  config, express, send = telegram
+  if not x_telegram_bot_api_secret_token or not secrets.compare_digest(
+      x_telegram_bot_api_secret_token.encode("utf-8"), config.webhook_secret.encode("utf-8")):
+    raise HTTPException(status_code=401, detail="Unauthorized")
+  handle_update(update, config.allowed_chat_ids, express, send)
+  return {"ok": True}

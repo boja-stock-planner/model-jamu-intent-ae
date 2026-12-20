@@ -97,8 +97,9 @@ Kode tidak harus mengikuti bentuk kode ML yang sudah ada. Yang wajib diikuti han
 | **K** Routing per intent di `/ask` | `konteks_policy.py`: tiap intent hanya boleh membawa field-nya (§6.2c: produksi `saran/hitung/pengaturan`, perkiraan `perkiraan/faktor/polaPemesan`, bisnis `ringkasan/pesanan`, sop `potongan`); field lain dibuang sebelum prompt, template, sumber, dan cek angka. Prompt punya satu baris fokus per intent. `konteks` berisi nomor telepon atau kunci kontak → 422. **Memakai nama field dari §6.2c; isi di dalam tiap field masih generik sampai FS memastikan bentuknya.** Bagian RAG `cara_sop` ada di Tahap L | ✅ Kode selesai |
 | **L** RAG panduan & SOP | `rag.py` (pemuat dokumen dengan penjaga resep, potong ±300 kata, TF-IDF, aturan cakupan kata) + `panduan/` (2 dokumen rumus asli) + `/ask` `cara_sop` mencari panduan bila `potongan` kosong; tidak ada potongan relevan → "belum tahu" tanpa LLM. **Dokumen "Cara mencoba" dan SOP belum ada; TF-IDF, bukan embedding/ChromaDB (keputusan di bawah); evaluasi dengan 2 dokumen lemah** | ✅ Mesin selesai, menunggu dokumen tim |
 | **M** Bukti resep tidak bocor | Pemuat menolak jenis dan kata terlarang, server gagal start; tes untuk indeks, prompt, dan log; hasil di README | ✅ Selesai (berbasis kata) |
+| **N** Bot Telegram | `telegram_bot.py` + `POST /telegram/webhook`: cek `secret_token`, hanya chat terdaftar, `/ringkas` dan `/tanya`, memanggil Express dengan `X-Bot-Key` dan `X-Telegram-Chat-Id`, balasan tetap bila Express gagal, tanpa pesan terjadwal, token dan teks tidak masuk log (61 tes). **Jalur Express `/bot/ringkas` dan `/bot/tanya` adalah usul AE dan belum ada; belum dicoba dengan Telegram sungguhan** | ✅ Kode selesai |
 
-`pytest -q` terakhir: 614 passed, 2 xfailed. Tahap A sampai M sudah ter-commit di branch `claude/ae-extract-b3-b6`.
+`pytest -q` terakhir: 676 passed, 2 xfailed. Tahap A sampai N sudah ter-commit di branch `claude/ae-extract-b3-b6`.
 
 ---
 

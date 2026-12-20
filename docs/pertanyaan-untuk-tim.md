@@ -20,6 +20,8 @@ Cara pakai: kirim bagian untuk masing-masing tim, minta jawaban per nomor. Bila 
 | FS-10 | **Endpoint baru** untuk ringkasan pola di Beranda/Laporan (`/insight`). Express mengirim total per minggu per produk. **Minggu tanpa pesanan harus dikirim `qty: 0`**, karena minggu yang tidak ada barisnya dianggap putus, bukan nol. Mau dibuat? | Dibuat |
 | FS-11 | Batas global: body maksimal 2 MB (`413`), `/classify` teks 1–500 huruf, `/docs` ditutup di production, `/health` mengembalikan `{ ok, modelIntent, modelForecast }`. Ada yang bentrok dengan Express? | Berlaku |
 | FS-12 | Jalur klasifikasi `document` sekarang menanyakan balik bila kata asing ≥ 40% (bentuk respons tidak berubah, tanya balik naik dari 6,5% ke 9,2%). Express sudah menangani `aksi: "tanya_balik"` dengan baik? | Ya |
+| FS-13 | **Bot Telegram:** Express perlu dua endpoint untuk bot, dengan kunci terpisah `X-Bot-Key` + header `X-Telegram-Chat-Id`: `GET /bot/ringkas` → `{ ringkasan: string }` dan `POST /bot/tanya { pertanyaan }` → `{ jawaban: string }`. Express mencatat ke `ai_riwayat` dengan pelaku `telegram:<chat_id>`. Mau dibuat (MS3)? | Dibuat bila waktu cukup |
+| FS-14 | **Panduan `cara_sop`:** bila `konteks.potongan` kosong, FastAPI mencari sendiri di `panduan/` (TF-IDF). Cukup Express mengirim `konteks: {}` untuk intent `cara_sop`? Atau Express sendiri yang mau mencari? | FastAPI mencari |
 
 ## Untuk DS
 
@@ -39,4 +41,5 @@ Cara pakai: kirim bagian untuk masing-masing tim, minta jawaban per nomor. Bila 
 | T-3 | Paragraf "Keterbatasan" di README masih draf; perlu ditulis ulang dengan kata sendiri | Juri akan menanyakannya |
 | T-4 | Sel 119 notebook model intent menulis akurasi LLM 81,5%, padahal keluaran selnya 78,5% (README memakai 78,5%) | Perlu dikoreksi pemilik notebook |
 | T-5 | Branch ber-commit tanpa tanda tangan (GitHub "Unverified"). Bila `main` org mewajibkan commit bertanda tangan, merge akan ditolak | Cek aturan branch |
+| T-7 | Dokumen panduan: baru 2 file rumus di `panduan/`. "Cara mencoba" dan SOP produksi/penyimpanan (notula kunjungan) belum ada, tanpa resep. Format dan cara menambah: lihat README bagian Panduan | Perlu tim |
 | T-6 | Belum pernah dicoba dengan LLM sungguhan (`/ask`, `/explain`, `/insight`) dan belum ada uji ujung ke ujung dengan Express. Perlu kunci API di hosting dan satu sesi uji bersama | Dikerjakan manusia |

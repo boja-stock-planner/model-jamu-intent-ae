@@ -94,7 +94,7 @@ def test_request_example_is_accepted_and_the_response_follows_the_documented_sha
     text = "\n".join(f"{n}. {item['teks']}" for n, item in enumerate(example_response["insight"], start=1))
   else:
     text = ""   # /classify, /extract and /forecast never use get_llm
-  app.dependency_overrides[get_llm] = lambda: (lambda messages: LlmAnswer(text, "glm-4-flash"))
+  app.dependency_overrides[get_llm] = lambda: (lambda messages: LlmAnswer(text, "glm-5.3-flash"))
 
   response = client.post(path, json=example_of(operation, "request"), headers=HEADERS)
   assert response.status_code == 200

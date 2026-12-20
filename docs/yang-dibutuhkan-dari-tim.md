@@ -10,7 +10,7 @@ Selama ini `/ask`, `/explain`, `/insight` hanya diuji dengan LLM palsu. Kualitas
 4. Catat untuk tiap panggilan: `status` (`ok` atau `template`) dan apakah kalimatnya enak dibaca. Kirim ke AE hasil `status` dan jawabannya (tanpa kunci). `template` yang sering berarti LLM sering menambah angka sendiri; prompt perlu disetel.
 
 ## 2. Dokumen panduan untuk `cara_sop` (tim, sebelum RAG berguna)
-Baru ada 2 dokumen rumus di `panduan/`.
+Ada 2 dokumen rumus dan 2 draf AE (cara mencoba, SOP harian) di `panduan/`. Draf boleh diganti dokumen resmi.
 1. Salin isi halaman "Cara mencoba" ke `panduan/cara-mencoba.md`.
 2. Tulis SOP produksi dan penyimpanan dari notula kunjungan ke `panduan/sop-produksi.md` dan `panduan/sop-penyimpanan.md`. **Tanpa resep, takaran, atau komposisi** (server menolak start bila ada kata itu).
 3. Tiap file diawali:

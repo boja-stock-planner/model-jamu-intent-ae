@@ -134,6 +134,16 @@ REAL = [
   ("kapan produksi selesai hari libur", "Cara menghitung kebutuhan bahan dan jadwal"),
   ("di mana mengatur kapasitas giling", "Cara menghitung kebutuhan bahan dan jadwal"),
 ]
+REAL += [
+  ("apa saja lima tugas untuk dicoba", "Cara mencoba aplikasi Boja Stock Planner"),
+  ("bagaimana cara impor riwayat pesanan csv", "Cara mencoba aplikasi Boja Stock Planner"),
+  ("apa arti penanda AI di layar", "Cara mencoba aplikasi Boja Stock Planner"),
+  ("kalau layanan AI tidak tersedia bagaimana", "Cara mencoba aplikasi Boja Stock Planner"),
+  ("kenapa pengiriman melebihi stok ditolak", "SOP pencatatan harian pesanan, produksi, dan barang dibuang"),
+  ("bagaimana mencatat barang dibuang", "SOP pencatatan harian pesanan, produksi, dan barang dibuang"),
+  ("kapan mencatat hasil produksi harian", "SOP pencatatan harian pesanan, produksi, dan barang dibuang"),
+  ("kenapa jenis jamu belum bisa diperkirakan", "SOP pencatatan harian pesanan, produksi, dan barang dibuang"),
+]
 OUT_OF_SCOPE = [
   "cuaca besok hujan tidak", "harga bitcoin hari ini", "cara menanam jahe di pot", "siapa presiden indonesia",
   "resep kunyit asam", "berapa omzet bulan ini", "rekomendasi film bagus", "cara membuat kopi susu",
@@ -170,8 +180,9 @@ HELD_OUT_IN = [
   ("apa bedanya status aman dan perlu", "Cara menghitung saran produksi"),
   ("stok cukup berapa hari dihitung bagaimana", "Cara menghitung saran produksi"),
   ("kapasitas kemas per hari di mana diatur", "Cara menghitung kebutuhan bahan dan jadwal"),
-  pytest.param("cadangan persen dipakai untuk apa", "Cara menghitung saran produksi",
-               marks=pytest.mark.xfail(strict=True, reason="word overlap alone ranks the other document first")),
+  # Was a strict xfail. It started passing once the two new guides changed the word weights, which
+  # is luck of the corpus and not a better rule: if it fails again after a guide change, that is why.
+  ("cadangan persen dipakai untuk apa", "Cara menghitung saran produksi"),
 ]
 HELD_OUT_OUT = [
   "berapa gaji karyawan", "cara reset password", "jam buka kantor", "kapan pesanan pak joko dikirim",

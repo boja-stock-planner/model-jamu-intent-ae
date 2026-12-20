@@ -44,5 +44,5 @@ Cara pakai: kirim bagian untuk masing-masing tim, minta jawaban per nomor. Bila 
 | T-3 | Paragraf "Keterbatasan" di README masih draf; perlu ditulis ulang dengan kata sendiri | Juri akan menanyakannya |
 | T-4 | Sel 119 notebook model intent menulis akurasi LLM 81,5%, padahal keluaran selnya 78,5% (README memakai 78,5%) | Perlu dikoreksi pemilik notebook |
 | T-5 | Branch ber-commit tanpa tanda tangan (GitHub "Unverified"). Bila `main` org mewajibkan commit bertanda tangan, merge akan ditolak | Cek aturan branch |
-| T-7 | Dokumen panduan: baru 2 file rumus di `panduan/`. "Cara mencoba" dan SOP produksi/penyimpanan (notula kunjungan) belum ada, tanpa resep. Format dan cara menambah: lihat README bagian Panduan | Perlu tim |
+| T-7 | Dokumen panduan: ada 2 file rumus dan 2 **draf AE** (`cara-mencoba-aplikasi.md`, `sop-pencatatan-harian.md`, ditulis dari Project Plan). Ganti draf dengan dokumen resmi bila ada (SOP produksi/penyimpanan dari notula kunjungan), tanpa resep. Format dan cara menambah: lihat README bagian Panduan | Perlu tim |
 | T-6 | Belum pernah dicoba dengan LLM sungguhan (`/ask`, `/explain`, `/insight`) dan belum ada uji ujung ke ujung dengan Express. Perlu kunci API di hosting dan satu sesi uji bersama | Dikerjakan manusia |

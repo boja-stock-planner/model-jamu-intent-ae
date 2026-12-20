@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from ask_llm import AiError, AiQuotaError, AiTimeoutError, call_llm, llm_disabled
 from ask_logic import answer_question
 from explain_logic import explain_forecast
+from insight_logic import generate_insights
 from body_limit import BodyLimitMiddleware
 from classify_logic import build_classify_result, build_document_result
 from extraction import extract
@@ -313,5 +314,66 @@ class ExplainResponse(BaseModel):
 def explain(request: ExplainRequest, llm=Depends(get_llm)):
   try:
     return explain_forecast(request.model_dump(exclude_none=True), llm)
+  except AiQuotaError:
+    return JSONResponse(status_code=429, content={"error": {"code": "AI_QUOTA"}})
+
+
+
+# ---------------------------------------------------------------------------
+# POST /insight  (contract proposal: docs/rencana-teknis.md A.14)
+# Express sends weekly totals per product. The CODE finds the patterns (insight_patterns.py);
+# the LLM only words them, and a template covers every failure except quota.
+# ---------------------------------------------------------------------------
+
+MAX_AGGREGATE_ROWS = 2000   # ~ 40 products x 52 weeks
+
+
+class WeeklyRow(BaseModel):
+  model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+  minggu: date = Field(description="Tanggal awal minggu")
+  produkId: str = Field(min_length=1, max_length=50)
+  nama: str | None = Field(default=None, max_length=100)
+  qty: int = Field(ge=0, le=100_000_000)
+
+
+class InsightRequest(BaseModel):
+  model_config = ConfigDict(extra="forbid")
+  agregat: list[WeeklyRow] = Field(max_length=MAX_AGGREGATE_ROWS)
+  today: date
+
+  @model_validator(mode="after")
+  def check_duplicates(self):
+    seen = set()
+    for row in self.agregat:
+      key = (row.produkId, row.minggu)
+      if key in seen:
+        raise ValueError(f"dua baris untuk {row.produkId} pada minggu {row.minggu}")
+      seen.add(key)
+    return self
+
+
+class InsightItem(BaseModel):
+  teks: str
+  pola: Literal["naik_beruntun", "turun_beruntun", "lonjakan", "anjlok"]
+  produkId: str
+  nama: str
+  angka: dict[str, int | str]
+
+
+class InsightResponse(BaseModel):
+  insight: list[InsightItem]
+  status: Literal["ok", "template"]
+
+
+@app.post(
+  "/insight",
+  dependencies=[Depends(check_token)],
+  response_model=InsightResponse,
+  responses={429: {"description": "Kuota LLM habis", "content": {"application/json": {"example": {"error": {"code": "AI_QUOTA"}}}}}},
+)
+def insight(request: InsightRequest, llm=Depends(get_llm)):
+  rows = [row.model_dump(exclude_none=True) for row in request.agregat]
+  try:
+    return generate_insights(rows, request.today, llm)
   except AiQuotaError:
     return JSONResponse(status_code=429, content={"error": {"code": "AI_QUOTA"}})

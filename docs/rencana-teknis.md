@@ -1154,6 +1154,7 @@ GET /catatan?bagian=Pesanan&page=1
 | `POST /classify` | `{ "text" }` | `{ "intent", "skor", "model" }` | `422` text kosong |
 | `POST /ask` | A.10 + `skor` opsional (di bawah) | A.10 | `429 AI_QUOTA` · `504 AI_TIMEOUT` · `502 AI_ERROR` · `422` |
 | `POST /explain` | `{ produk, perkiraan, bawah, atas, mae?, tren?: {arah, persen?, label?}, faktor?: string[≤10] }` (usul AE) | `{ penjelasan, sumber: ["perkiraan"], status: "ok"\|"template" }` | `401` · `429 AI_QUOTA` · `422` (angka negatif, `bawah ≤ perkiraan ≤ atas` dilanggar, field asing). LLM lambat atau gagal tetap `200` `template`: tidak ada 502/504 |
+| `POST /insight` | `{ today, agregat: [{ minggu, produkId, nama?, qty }] }` (usul AE; ≤ 2.000 baris, satu baris per produk per minggu, **minggu tanpa pesanan dikirim `qty: 0`**) | `{ insight: [{ teks, pola, produkId, nama, angka }], status: "ok"\|"template" }`; `pola` ∈ `naik_beruntun`, `turun_beruntun`, `lonjakan`, `anjlok`; `insight: []` bila tidak ada pola | `401` · `429 AI_QUOTA` · `422` (qty negatif, minggu dobel, field asing). LLM gagal tetap `200` `template` |
 | `POST /extract` | `{ "text", "today", "master" }` (di bawah) | `{ "produk", "pemesan", "periode", "jumlah", "ambigu" }` (di bawah) | `401` · `422` teks kosong/>500 huruf, `today` bukan tanggal, master salah bentuk |
 
 **`POST /ask`: yang AE tambahkan ke A.10** (usul, menunggu konfirmasi FS):

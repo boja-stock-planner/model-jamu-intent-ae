@@ -117,6 +117,22 @@ Ambang 0,70 tetap: menaikkannya menukar sedikit akurasi dengan jauh lebih banyak
 
 Pertanyaan umum yang menyebut bahan jamu ("cara menanam jahe di pot", "manfaat temulawak") juga ditolak dengan benar. Tetapi jumlahnya baru 26, jadi hasil ini belum cukup untuk menyimpulkan banyak (lihat keterbatasan).
 
+## Akurasi `/extract` dan pertanyaan dalam konteks
+
+`evaluasi_extract.py` menguji 25 chat buatan (bergaya pesan WhatsApp, semuanya DUMMY, bukan data klien) yang kolomnya sudah dilabeli tangan: produk, pemesan (cabang/mitra), periode (tanggal), dan jumlah. Lima chat sengaja ambigu dan harus masuk `ambigu[]`, bukan ditebak. Tanpa LLM dan tanpa jaringan. Jalankan `python evaluasi_extract.py`.
+
+| Kolom | Benar | Akurasi |
+|---|---|---|
+| produk | 25/25 | 100% |
+| pemesan | 25/25 | 100% |
+| periode | 25/25 | 100% |
+| jumlah | 23/25 | 92% |
+| ambigu ditandai, tidak ditebak | 25/25 | 100% |
+
+Dua salah, keduanya sama: angka tanpa satuan ("jahe 300", "jahe 200 kafe rimba") tidak dibaca sebagai jumlah. Itu disengaja agar tidak menebak, tetapi tetap dihitung salah di sini. "jahe 300" juga ditandai ambigu pada produknya (Jahe Merah atau Jahe Hangat). Set ini kecil, dan labelnya ditulis oleh orang yang sama dengan penulis kodenya, jadi 100% di sini belum menjamin chat asli.
+
+`test_extract_eval.py` menjaga angka ini tidak turun, dan memeriksa 12 pertanyaan yang sesuai konteks (omzet, stok, perkiraan, resep, cara memakai aplikasi) tidak ditolak sebagai `luar`. Bersama 26 pertanyaan di luar konteks di atas, ini memenuhi syarat minimal 10 + 10.
+
 ## Panduan (RAG) dan bukti resep tidak bocor
 
 Intent `cara_sop` dijawab dari dokumen di `panduan/`, bukan dari ingatan LLM. Tiap file `.md` wajib punya `judul` dan `jenis` di bagian atas, dan jenisnya harus salah satu dari `cara_mencoba`, `sop`, `rumus`. Saat ini isinya dua dokumen rumus (saran produksi, kebutuhan bahan) yang disalin dari rencana teknis; panduan "Cara mencoba" dan SOP dari notula kunjungan **belum ada** dan perlu ditambahkan tim.

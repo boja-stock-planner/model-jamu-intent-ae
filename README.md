@@ -170,6 +170,10 @@ Opsional (MS3). Bot hanya meneruskan: pertanyaan dikirim ke **Express** (yang me
 - **Latensi diukur pada satu mesin, satu permintaan sekali jalan.** Belum ada uji beban, dan angkanya tidak mencakup panggilan LLM.
 - **Kontrak `/extract` dan `/ask` masih usulan** sampai FS mengonfirmasi (`docs/rencana-teknis.md` A.14).
 
+## Uji dengan LLM sungguhan
+
+Semua tes otomatis memakai LLM palsu. Untuk mencoba penyedia asli, isi key di `.env` lalu jalankan `python cek_llm_asli.py`. Skrip memanggil tiap penyedia yang punya key (5 klasifikasi intent dan 1 jawaban `/ask` dengan pemeriksaan angka) dan mencetak PASS/FAIL tanpa menampilkan key. Hasil terakhir yang dijalankan manusia: belum ada.
+
 ## Menjalankan di lokal
 
 ```bash

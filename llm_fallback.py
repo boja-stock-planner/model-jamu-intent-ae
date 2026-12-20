@@ -93,8 +93,21 @@ class LlmResult:
     provider: str
 
 
+def default_gemini_model():
+  """Model name lives in env so a retired model can be swapped without a code change."""
+  return os.getenv("GEMINI_MODEL") or "gemini-2.5-flash"
+
+
 # Order = priority. A provider without a key in .env is skipped automatically.
 PROVIDERS = [
+    Provider(
+        name="gemini",
+        # Google's OpenAI-compatible endpoint, so the same client code works for every provider.
+        base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
+        model=default_gemini_model(),
+        key_env="GEMINI_API_KEY",
+        extra_args={"reasoning_effort": "none"},  # no thinking tokens eating the small output cap
+    ),
     Provider(
         name="router-glm",
         base_url="https://router.ariaseta.com/v1",

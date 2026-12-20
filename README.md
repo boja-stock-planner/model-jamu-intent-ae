@@ -173,8 +173,9 @@ Swagger ada di <http://127.0.0.1:8000/docs> (hanya saat `APP_ENV=development`).
 | `APP_ENV` | tidak | `development` (bawaan) atau `production`. Production menutup `/docs`, `/redoc`, `/openapi.json` |
 | `CLASSIFY_POLICY` | tidak | `model_llm` (bawaan) atau `document` |
 | `LLM_FALLBACK_ENABLED` | tidak | `false` mematikan semua panggilan LLM. `/classify` jalan tanpa cadangan, `/ask` selalu menjawab dari template |
-| `AI_API_KEY` | tidak | Kunci GLM (lewat router), penyedia utama |
-| `GROQ_API_KEY` | tidak | Kunci Groq, cadangan |
+| `GEMINI_API_KEY` | tidak | Kunci Gemini, penyedia pertama (model bisa diganti lewat `GEMINI_MODEL`) |
+| `AI_API_KEY` | tidak | Kunci GLM (lewat router), penyedia kedua |
+| `GROQ_API_KEY` | tidak | Kunci Groq, cadangan terakhir |
 | `GUIDE_DIR` | tidak | Folder dokumen panduan untuk `cara_sop` (bawaan: `panduan/` di samping `main.py`). Dokumen yang tidak boleh masuk (resep, jenis tidak dikenal) menghentikan server saat start |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_ALLOWED_CHAT_IDS`, `EXPRESS_BASE_URL`, `EXPRESS_BOT_KEY` | tidak | Bot Telegram. **Kelima-limanya diisi atau tidak sama sekali**; terisi sebagian membuat server gagal start. `TELEGRAM_ALLOWED_CHAT_IDS` berisi angka dipisah koma. Token bot hanya di env server |
 | `PORT` | hosting | Diisi hosting (Render) |

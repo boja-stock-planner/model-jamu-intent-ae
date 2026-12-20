@@ -162,6 +162,9 @@ class ClassifyResponse(BaseModel):
   pilihan: list[str] = Field(description="Pilihan intent untuk ditanyakan balik ke pengguna")
 
 
+# Same handler under the name used in the Asah project plan; hidden from Swagger on purpose.
+@app.post("/intent", dependencies=[Depends(check_token)], response_model=ClassifyResponse,
+          include_in_schema=False, responses=with_errors())
 @app.post(
   "/classify",
   dependencies=[Depends(check_token)],
@@ -255,6 +258,8 @@ class ExtractResponse(BaseModel):
   ambigu: list[AmbiguItem]
 
 
+@app.post("/parse-order", dependencies=[Depends(check_token)], response_model=ExtractResponse,
+          include_in_schema=False, responses=with_errors())
 @app.post(
   "/extract",
   dependencies=[Depends(check_token)],

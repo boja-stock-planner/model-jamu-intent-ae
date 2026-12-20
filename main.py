@@ -2,7 +2,7 @@ import json
 import os
 import secrets
 from pathlib import Path
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from typing import Annotated, Any, Literal
 
 from dotenv import load_dotenv
@@ -221,6 +221,20 @@ class ExtractRequest(BaseModel):
   today: date = Field(description="Tanggal hari ini (YYYY-MM-DD), dipakai untuk periode relatif")
   master: ExtractMaster = Field(default_factory=ExtractMaster)
 
+  @model_validator(mode="before")
+  @classmethod
+  def accept_express_shape(cls, data):
+    # Express (FS) sends `hari_ini` and puts produk/pemesan at the top level. Accept both
+    # shapes so the live contract test does not 422 on a naming difference.
+    if not isinstance(data, dict):
+      return data
+    data = dict(data)
+    if "today" not in data and "hari_ini" in data:
+      data["today"] = data.pop("hari_ini")
+    if "master" not in data and ("produk" in data or "pemesan" in data):
+      data["master"] = {"produk": data.pop("produk", []), "pemesan": data.pop("pemesan", [])}
+    return data
+
 
 class NamedItem(BaseModel):
   id: str
@@ -230,6 +244,8 @@ class NamedItem(BaseModel):
 class PeriodItem(BaseModel):
   mulai: date
   selesai: date
+  dari: date = Field(description="Sama dengan mulai; nama yang dipakai Express")
+  sampai: date = Field(description="Sama dengan selesai; nama yang dipakai Express")
   label: str
 
 
@@ -247,15 +263,20 @@ class ExtractResponse(BaseModel):
   model_config = ConfigDict(json_schema_extra={"examples": [{
     "produk": [{"id": "KA", "nama": "Kunyit Asam"}],
     "pemesan": [{"id": "P3", "nama": "Pak Joko"}],
-    "periode": [{"mulai": "2026-11-01", "selesai": "2026-11-30", "label": "bulan lalu"}],
+    "periode": [{"mulai": "2026-11-01", "selesai": "2026-11-30", "dari": "2026-11-01", "sampai": "2026-11-30",
+                 "label": "bulan lalu"}],
     "jumlah": [{"nilai": 40, "satuan": "bungkus"}],
     "ambigu": [],
+    "produk_id": "KA", "pemesan_id": "P3", "area": "Solo",
   }]})
   produk: list[NamedItem]
   pemesan: list[NamedItem]
   periode: list[PeriodItem]
   jumlah: list[QuantityItem]
   ambigu: list[AmbiguItem]
+  produk_id: str | None = Field(default=None, description="Id produk pertama; null bila tidak ada atau ambigu")
+  pemesan_id: str | None = Field(default=None, description="Id pemesan pertama; null bila tidak ada atau ambigu")
+  area: str | None = Field(default=None, description="Area pemesan pertama dari master; null bila tidak diketahui")
 
 
 @app.post("/parse-order", dependencies=[Depends(check_token)], response_model=ExtractResponse,
@@ -270,7 +291,17 @@ class ExtractResponse(BaseModel):
   responses=with_errors(),
 )
 def extract_entities(request: ExtractRequest):
-  return extract(request.text, request.today, request.master.model_dump())
+  result = extract(request.text, request.today, request.master.model_dump())
+  # Superset for Express: first ids, and dari/sampai next to mulai/selesai.
+  for item in result["periode"]:
+    item["dari"], item["sampai"] = item["mulai"], item["selesai"]
+  result["produk_id"] = result["produk"][0]["id"] if result["produk"] else None
+  result["pemesan_id"] = result["pemesan"][0]["id"] if result["pemesan"] else None
+  area = None
+  if result["pemesan"]:
+    area = next((c.area for c in request.master.pemesan if c.id == result["pemesan"][0]["id"]), "") or None
+  result["area"] = area
+  return result
 
 
 
@@ -412,6 +443,20 @@ class ExplainRequest(BaseModel):
   tren: Trend | None = None
   faktor: list[Annotated[str, Field(max_length=200)]] = Field(default_factory=list, max_length=10)
 
+  @model_validator(mode="before")
+  @classmethod
+  def accept_express_shape(cls, data):
+    # Express sends nama + produk_id + riwayat. The name becomes `produk`; id and history are
+    # not used here (the LLM must not see numbers the check cannot verify against the input).
+    if not isinstance(data, dict):
+      return data
+    data = dict(data)
+    if "produk" not in data and "nama" in data:
+      data["produk"] = data["nama"]
+    for key in ("nama", "produk_id", "riwayat"):
+      data.pop(key, None)
+    return data
+
   @model_validator(mode="after")
   def check_range(self):
     if not self.bawah <= self.perkiraan <= self.atas:
@@ -423,8 +468,10 @@ class ExplainResponse(BaseModel):
   model_config = ConfigDict(json_schema_extra={"examples": [{
     "penjelasan": "Perkiraan Rempah Pagi **4.500 sachet**, kisaran 3.000 sampai 6.000, naik 50% dari biasanya, "
                   "antara lain karena mendekati Lebaran (+12%).",
+    "faktor": ["Mendekati Lebaran (3 minggu lagi): +12%"],
     "sumber": ["perkiraan"], "status": "ok", "template_guard": False}]})
   penjelasan: str
+  faktor: list[str] = Field(default_factory=list, description="Faktor dari request, apa adanya")
   sumber: list[str]
   status: Literal["ok", "template"]
   template_guard: bool = Field(default=False, description="true bila jawaban LLM dibuang karena angkanya tidak cocok dengan data, lalu diganti template")
@@ -441,7 +488,8 @@ class ExplainResponse(BaseModel):
 )
 def explain(request: ExplainRequest, llm=Depends(get_llm)):
   try:
-    return explain_forecast(request.model_dump(exclude_none=True), llm)
+    result = explain_forecast(request.model_dump(exclude_none=True), llm)
+    return {**result, "faktor": list(request.faktor)}
   except AiQuotaError:
     return JSONResponse(status_code=429, content={"error": {"code": "AI_QUOTA"}})
 
@@ -477,6 +525,23 @@ class InsightRequest(BaseModel):
   agregat: list[WeeklyRow] = Field(max_length=MAX_AGGREGATE_ROWS)
   today: date
 
+  @model_validator(mode="before")
+  @classmethod
+  def accept_express_shape(cls, data):
+    # Express sends `mingguan` with produk_id and no `today`. Without a date, today is the
+    # Jakarta date (UTC+7): the week that holds it is unfinished and is skipped.
+    if not isinstance(data, dict):
+      return data
+    data = dict(data)
+    if "agregat" not in data and isinstance(data.get("mingguan"), list):
+      data["agregat"] = [
+        {("produkId" if key == "produk_id" else key): value for key, value in row.items()}
+        if isinstance(row, dict) else row
+        for row in data.pop("mingguan")]
+    if "today" not in data:
+      data["today"] = (datetime.now(timezone.utc) + timedelta(hours=7)).date().isoformat()
+    return data
+
   @model_validator(mode="after")
   def check_duplicates(self):
     seen = set()
@@ -502,8 +567,13 @@ class InsightResponse(BaseModel):
       "teks": "Pesanan Kunyit Asam naik 3 minggu berturut-turut, dari 100 jadi 300 sachet.",
       "pola": "naik_beruntun", "produkId": "KA", "nama": "Kunyit Asam",
       "angka": {"minggu": 3, "dari": 100, "ke": 300, "persen": 200, "mingguTerakhir": "2026-12-07"}}],
+    "ringkasan": "Pesanan Kunyit Asam naik 3 minggu berturut-turut, dari 100 jadi 300 sachet.",
+    "temuan": [{"produk_id": "KA", "jenis": "naik",
+                "pesan": "Pesanan Kunyit Asam naik 3 minggu berturut-turut, dari 100 jadi 300 sachet."}],
     "status": "ok", "template_guard": False}]})
   insight: list[InsightItem]
+  ringkasan: str = Field(default="", description="Kalimat insight yang sudah lolos pengecekan angka, digabung")
+  temuan: list[dict] = Field(default_factory=list, description="Bentuk ringkas untuk Express: produk_id, jenis, pesan")
   status: Literal["ok", "template"]
   template_guard: bool = Field(default=False, description="true bila kalimat LLM dibuang karena angkanya tidak cocok dengan pola, lalu diganti template")
 
@@ -520,7 +590,12 @@ class InsightResponse(BaseModel):
 def insight(request: InsightRequest, llm=Depends(get_llm)):
   rows = [row.model_dump(exclude_none=True) for row in request.agregat]
   try:
-    return generate_insights(rows, request.today, llm)
+    result = generate_insights(rows, request.today, llm)
+    jenis = {"naik_beruntun": "naik", "turun_beruntun": "turun", "lonjakan": "lonjakan", "anjlok": "anjlok"}
+    return {**result,
+            "ringkasan": " ".join(item["teks"] for item in result["insight"]),
+            "temuan": [{"produk_id": item["produkId"], "jenis": jenis[item["pola"]], "pesan": item["teks"]}
+                       for item in result["insight"]]}
   except AiQuotaError:
     return JSONResponse(status_code=429, content={"error": {"code": "AI_QUOTA"}})
 

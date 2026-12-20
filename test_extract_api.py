@@ -34,9 +34,11 @@ def test_extract_success():
   assert response.json() == {
     "produk": [{"id": "KA", "nama": "Kunyit Asam"}],
     "pemesan": [{"id": "P3", "nama": "Pak Joko"}],
-    "periode": [{"mulai": "2026-11-01", "selesai": "2026-11-30", "label": "bulan lalu"}],
+    "periode": [{"mulai": "2026-11-01", "selesai": "2026-11-30", "dari": "2026-11-01", "sampai": "2026-11-30",
+                 "label": "bulan lalu"}],
     "jumlah": [{"nilai": 40, "satuan": "bungkus"}],
     "ambigu": [],
+    "produk_id": "KA", "pemesan_id": "P3", "area": "Solo",
   }
 
 

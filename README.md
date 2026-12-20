@@ -168,7 +168,7 @@ Opsional (MS3). Bot hanya meneruskan: pertanyaan dikirim ke **Express** (yang me
 4. **Bahasa daerah belum cukup terwakili.** Dataset tidak memuat bahasa Jawa, dan sebagian kata daerah lain (misalnya "caro", "dak tau nian") belum dikenali. Kalimat dengan 40% kata asing atau lebih diteruskan ke LLM walau model yakin, tetapi itu hanya pengaman, bukan pengganti data.
 5. **Batas antar intent memang kabur**, terutama `data_bisnis` dengan `data_perkiraan` dan `cara_sop` dengan `data_produksi`. `data_resep` punya data paling sedikit (209 kalimat) dan recall terendah (0,886), jadi sebagian permintaan resep terbaca `luar`. Dampaknya menolak, bukan membocorkan, tetapi pengguna sah bisa ikut ditolak.
 6. **Semua uji tambahan kami tulis sendiri dan jumlahnya kecil.** 26 pertanyaan di luar konteks (semuanya aman), 25 chat untuk `/extract`, dan 20 pertanyaan `data_bisnis`/`data_perkiraan` (satu salah yakin) ditulis oleh pembuat sistem. Lolos semua belum berarti tidak ada yang lolos di pemakaian nyata, dan akurasi `/extract` 100% pada produk, pemesan, dan periode cenderung optimis.
-7. **LLM belum diuji sungguhan.** Hanya 65 kalimat yang diteruskan ke LLM pada data uji, jadi ketidakpastiannya sekitar 10 poin persentase. `/ask`, `/explain`, dan `/insight` diuji dengan LLM palsu, dan Gemini sebagai penyedia pertama belum pernah dipanggil dengan key asli (skripnya `cek_llm_asli.py`). Penjaga angka kami ketat: pembulatan atau penjumlahan oleh LLM dianggap angka asing dan jawabannya jatuh ke template.
+7. **LLM belum diuji sungguhan.** Hanya 65 kalimat yang diteruskan ke LLM pada data uji, jadi ketidakpastiannya sekitar 10 poin persentase. `/ask`, `/explain`, dan `/insight` diuji dengan LLM palsu, dan Gemini (penyedia kedua, bisa dijadikan pertama lewat `LLM_PROVIDER_ORDER`) belum pernah dipanggil dengan key asli (skripnya `cek_llm_asli.py`). Penjaga angka kami ketat: pembulatan atau penjumlahan oleh LLM dianggap angka asing dan jawabannya jatuh ke template.
 8. **`/forecast` hanya model sementara.** Isinya rata-rata bergerak dan Holt teredam atas total mingguan, sebagai pembanding dari AE, bukan model DS. Kisarannya perkiraan ± 1,5 × MAE, bukan interval statistik, dan belum diuji pada data bulanan 24 bulan seperti yang diminta Project Plan.
 9. **Latensi diukur di satu mesin**, satu permintaan sekali jalan. Belum ada uji beban, dan angkanya tidak mencakup panggilan LLM.
 10. **Kontrak API masih usulan** sampai FS dan DS menyetujuinya (`docs/rencana-teknis.md` A.14, daftar pertanyaan di `docs/pertanyaan-untuk-tim.md`).
@@ -196,8 +196,9 @@ Swagger ada di <http://127.0.0.1:8000/docs> (hanya saat `APP_ENV=development`).
 | `APP_ENV` | tidak | `development` (bawaan) atau `production`. Production menutup `/docs`, `/redoc`, `/openapi.json` |
 | `CLASSIFY_POLICY` | tidak | `model_llm` (bawaan) atau `document` |
 | `LLM_FALLBACK_ENABLED` | tidak | `false` mematikan semua panggilan LLM. `/classify` jalan tanpa cadangan, `/ask` selalu menjawab dari template |
-| `GEMINI_API_KEY` | tidak | Kunci Gemini, penyedia pertama (model bisa diganti lewat `GEMINI_MODEL`) |
-| `AI_API_KEY` | tidak | Kunci GLM (lewat router), penyedia kedua |
+| `AI_API_KEY` | tidak | Kunci GLM (lewat router), penyedia pertama |
+| `GEMINI_API_KEY` | tidak | Kunci Gemini, penyedia kedua (model bisa diganti lewat `GEMINI_MODEL`) |
+| `LLM_PROVIDER_ORDER` | tidak | Urutan penyedia, bawaan `router-glm,gemini,groq`. Yang tidak ditulis dimatikan, nama salah membuat server gagal start. Project Plan Asah menyebut Gemini: pakai `gemini,router-glm,groq` |
 | `GROQ_API_KEY` | tidak | Kunci Groq, cadangan terakhir |
 | `GUIDE_DIR` | tidak | Folder dokumen panduan untuk `cara_sop` (bawaan: `panduan/` di samping `main.py`). Dokumen yang tidak boleh masuk (resep, jenis tidak dikenal) menghentikan server saat start |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_ALLOWED_CHAT_IDS`, `EXPRESS_BASE_URL`, `EXPRESS_BOT_KEY` | tidak | Bot Telegram. **Kelima-limanya diisi atau tidak sama sekali**; terisi sebagian membuat server gagal start. `TELEGRAM_ALLOWED_CHAT_IDS` berisi angka dipisah koma. Token bot hanya di env server |

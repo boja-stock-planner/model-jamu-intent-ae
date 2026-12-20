@@ -14,21 +14,36 @@ import main
 GOOD = {"X-Internal-Key": "test-key-only-for-pytest"}
 
 
-def test_gemini_is_first_provider_and_reads_key_from_env():
-  first = llm_fallback.PROVIDERS[0]
-  assert first.name == "gemini"
-  assert first.key_env == "GEMINI_API_KEY"
-  assert first.base_url.startswith("https://generativelanguage.googleapis.com/")
+def test_default_order_is_glm_then_gemini_then_groq():
+  assert [p.name for p in llm_fallback.PROVIDERS] == ["router-glm", "gemini", "groq"]
 
 
-def test_old_providers_stay_as_fallback():
-  names = [p.name for p in llm_fallback.PROVIDERS]
-  assert names[1:] == ["router-glm", "groq"]
+def test_gemini_reads_its_key_from_env_and_uses_googles_openai_endpoint():
+  gemini = next(p for p in llm_fallback.PROVIDERS if p.name == "gemini")
+  assert gemini.key_env == "GEMINI_API_KEY"
+  assert gemini.base_url.startswith("https://generativelanguage.googleapis.com/")
+
+
+@pytest.mark.parametrize("order, expected", [
+  (None, ["router-glm", "gemini", "groq"]),
+  ("", ["router-glm", "gemini", "groq"]),
+  ("gemini,router-glm,groq", ["gemini", "router-glm", "groq"]),
+  (" gemini , groq ", ["gemini", "groq"]),            # leaving one out switches it off
+  ("groq", ["groq"]),
+])
+def test_order_can_be_set_by_env(order, expected):
+  assert [p.name for p in llm_fallback.order_providers(order)] == expected
+
+
+@pytest.mark.parametrize("bad", ["gemin", "gemini,gemini", "router-glm;groq", ",,"])
+def test_a_wrong_order_fails_fast(bad):
+  with pytest.raises(RuntimeError):
+    llm_fallback.order_providers(bad)
 
 
 def test_provider_without_key_is_skipped(monkeypatch):
   monkeypatch.delenv("GEMINI_API_KEY", raising=False)
-  assert not llm_fallback.PROVIDERS[0].has_key()
+  assert not next(p for p in llm_fallback.PROVIDERS if p.name == "gemini").has_key()
 
 
 def test_gemini_model_can_be_changed_by_env(monkeypatch):
